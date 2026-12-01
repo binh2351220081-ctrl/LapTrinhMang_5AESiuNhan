@@ -1,0 +1,15 @@
+PHẦN NỘP CỦA NGUYỄN ĐẮC QUÂN — THÀNH VIÊN 2
+
+Chỉ bổ sung thư mục android/tv2; không chỉnh sửa các tệp đang có trên nhánh.
+Phân hệ được xây dựng và kiểm thử trên mã chung của main tại commit 0ffb944.
+Nhánh feature/inbond hiện còn dùng database phiên bản 4; mã chung trên main
+đã ở phiên bản 6. Phần TV2 cần các lớp dùng chung của main để biên dịch.
+Khi ghép phần nộp vào main, mở android/tv2 trong Android Studio để chạy.
+Nếu muốn chạy trực tiếp trên nhánh riêng, cần đồng bộ main trước.
+Chưa tự đồng bộ main vào nhánh vì yêu cầu giữ nguyên toàn bộ mã có sẵn.
+
+Chức năng: hồ sơ nhà cung cấp; công nợ; nhập kho; quy đổi thùng/chiếc;
+số sê-ri; giá vốn; phê duyệt; phiếu chi; trả hàng; in chứng từ; nhật ký.
+Giao diện phần mới dùng tiếng Việt đầy đủ.
+Xem HUONG_DAN_TV2.txt và verification/RESULTS.json để biết cách dùng, kết quả,
+và các giới hạn tích hợp. Ảnh giao diện: verification/tv2-tieng-viet.png.
