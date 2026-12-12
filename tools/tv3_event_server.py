@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 import sqlite3
 from contextlib import contextmanager
@@ -41,9 +42,16 @@ def make_handler(database_path: str, token: str):
     class Handler(BaseHTTPRequestHandler):
         server_version = "ChronoVaultEventJournal/1"
 
+        def _now(self) -> str:
+            return datetime.now().strftime("%H:%M:%S")
+
+        def _client_ip(self) -> str:
+            return self.client_address[0] if self.client_address else "unknown"
+
         def log_message(self, format, *args):
-            # Never log credentials or event payloads.
-            return
+            # Print concise HTTP access log without leaking Authorization tokens.
+            msg = format % args if args else str(format)
+            print(f"[{self._now()}] [HTTP] {self._client_ip()} - {msg}", flush=True)
 
         def reply(self, code: int, value: dict):
             body = json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
@@ -57,6 +65,7 @@ def make_handler(database_path: str, token: str):
         def authorized(self) -> bool:
             incoming = self.headers.get("Authorization", "")
             if not hmac.compare_digest(incoming.encode(), ("Bearer " + token).encode()):
+                print(f"[{self._now()}] [AUTH FAILED] {self._client_ip()} -> {self.command} {self.path} (HTTP 401)", flush=True)
                 self.reply(401, {"success": False, "message": "Authentication required"})
                 return False
             return True
@@ -81,6 +90,7 @@ def make_handler(database_path: str, token: str):
             with open_database(database_path) as conn:
                 rows = conn.execute("SELECT sequence, envelope, received_at FROM events WHERE sequence > ? ORDER BY sequence LIMIT ?", (after, limit)).fetchall()
             events = [{"sequence": row[0], "event": json.loads(row[1]), "receivedAt": row[2]} for row in rows]
+            print(f"[{self._now()}] [SERVER -> CLIENT] GET /api/v1/warehouse/events -> tra ve {len(events)} su kien", flush=True)
             self.reply(200, {"success": True, "events": events, "nextCursor": rows[-1][0] if rows else after})
 
         def do_POST(self):
@@ -122,6 +132,15 @@ def make_handler(database_path: str, token: str):
                     cursor = conn.execute("INSERT INTO events(event_id, content_hash, envelope) VALUES (?, ?, ?)", (event["eventId"], digest, envelope))
                     sequence, duplicate = cursor.lastrowid, False
                 conn.commit()
+            status_label = "DUPLICATE (Idempotent ACK)" if duplicate else "NEW (Saved to SQLite WAL)"
+            print(
+                f"[{self._now()}] [CLIENT -> SERVER] POST /api/v1/warehouse/events ({self._client_ip()}) -> HTTP 200 OK\n"
+                f"   |- Sequence : #{sequence} [{status_label}]\n"
+                f"   |- EventType: {event['eventType']} | Aggregate: {event['aggregateId']}\n"
+                f"   |- EventId  : {event['eventId']}\n"
+                f"   `- SHA-256  : {digest[:16]}...",
+                flush=True,
+            )
             self.reply(200, {"success": True, "eventId": event["eventId"], "sequence": sequence, "duplicate": duplicate})
 
     return Handler
@@ -140,7 +159,12 @@ def main():
     with open_database(args.database):
         pass
     server = ThreadingHTTPServer((args.host, args.port), make_handler(args.database, token))
-    print(f"Warehouse event journal listening on {args.host}:{args.port}", flush=True)
+    print("=" * 68, flush=True)
+    print(f"ChronoVault WMS Event Server READY on http://{args.host}:{args.port}", flush=True)
+    print(f"  - Healthcheck : http://127.0.0.1:{args.port}/health", flush=True)
+    print(f"  - Emulator URL: http://10.0.2.2:{args.port}", flush=True)
+    print(f"  - Database    : {Path(args.database).resolve()}", flush=True)
+    print("=" * 68, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
