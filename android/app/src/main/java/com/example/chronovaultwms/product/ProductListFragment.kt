@@ -152,10 +152,15 @@ class ProductListFragment : Fragment() {
         }
 
         binding.btnNavOutbound.setOnClickListener {
-            parentFragmentManager.beginTransaction()
-                .replace(R.id.fragmentContainer, com.example.chronovaultwms.outbound.OutboundOrderFragment())
-                .addToBackStack(null)
-                .commit()
+            val main = activity as? com.example.chronovaultwms.MainActivity
+            if (main != null) {
+                main.navigateToTab(R.id.nav_outbound)
+            } else {
+                parentFragmentManager.beginTransaction()
+                    .replace(R.id.fragmentContainer, com.example.chronovaultwms.outbound.OutboundOrderFragment())
+                    .addToBackStack(null)
+                    .commit()
+            }
         }
 
         // Bấm vào tên người dùng ở Header để đổi ngay Gmail / Hồ sơ cá nhân
@@ -170,19 +175,28 @@ class ProductListFragment : Fragment() {
         }
 
         binding.btnLogout.setOnClickListener {
-            sessionManager.clearSession()
             Toast.makeText(requireContext(), "Đã đăng xuất khỏi hệ thống", Toast.LENGTH_SHORT).show()
-            val manager = parentFragmentManager
-            manager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
-            manager.beginTransaction()
-                .replace(R.id.fragmentContainer, ProductListFragment())
-                .commit()
+            val main = activity as? com.example.chronovaultwms.MainActivity
+            if (main != null) {
+                main.logoutAndReturnToLogin()
+            } else {
+                sessionManager.clearSession()
+                val manager = parentFragmentManager
+                manager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+                manager.beginTransaction()
+                    .replace(R.id.fragmentContainer, ProductListFragment())
+                    .commit()
+            }
         }
     }
 
     private fun returnToDashboard() {
-        if (!sessionManager.isLoggedIn() || sessionManager.getRole() != "ACCOUNTANT") return
-        if (!parentFragmentManager.popBackStackImmediate()) {
+        val role = sessionManager.getRole()
+        if (!sessionManager.isLoggedIn() || (role != "ACCOUNTANT" && role != "STORE_OWNER")) return
+        val main = activity as? com.example.chronovaultwms.MainActivity
+        if (main != null) {
+            main.navigateToTab(R.id.nav_dashboard)
+        } else if (!parentFragmentManager.popBackStackImmediate()) {
             parentFragmentManager.beginTransaction()
                 .replace(R.id.fragmentContainer, DashboardOverviewFragment())
                 .commit()
@@ -238,7 +252,7 @@ class ProductListFragment : Fragment() {
         // Phân quyền RBAC cho chức năng Khai báo Mẫu đồng hồ mới (F1.1) & Quản trị hệ thống:
         // Chỉ Quản trị hệ thống (SYSTEM_ADMIN) hoặc Chủ cửa hàng (STORE_OWNER) mới có quyền tạo mã SKU mới và vào Cài đặt.
         // Nhân viên kho (OPERATIONS_STAFF), Kế toán (ACCOUNTANT) và Thủ kho (WAREHOUSE_MANAGER) sẽ bị ẩn hoàn toàn để bảo vệ Master Data.
-        binding.btnBackDashboard.visibility = if (sessionManager.isLoggedIn() && role == "ACCOUNTANT") View.VISIBLE else View.GONE
+        binding.btnBackDashboard.visibility = if (sessionManager.isLoggedIn() && (role == "ACCOUNTANT" || role == "STORE_OWNER")) View.VISIBLE else View.GONE
         val isAdminOrOwner = sessionManager.isLoggedIn() && (role == "SYSTEM_ADMIN" || role == "STORE_OWNER")
         binding.fabAddProduct.visibility = if (isAdminOrOwner) View.VISIBLE else View.GONE
         binding.btnSystemSettings.visibility = if (isAdminOrOwner) View.VISIBLE else View.GONE
@@ -302,23 +316,26 @@ class ProductListFragment : Fragment() {
                             auditLogDao.insertLog(log)
                         }
 
-                        sessionManager.saveSession("jwt_${user.userId}", user.userId, user.fullName, user.role)
+                        sessionManager.saveSession("jwt_${user.userId}", user.userId, user.fullName, user.role, user.username)
                         updateUserHeader()
                         // Close the owned window before replacing its fragment.
                         loginDialog?.dismiss()
                         dialog.dismiss()
-                        if (user.role == "ACCOUNTANT") {
+                        Toast.makeText(
+                            requireContext(),
+                            "Xin chào ${user.fullName} (${user.role})!",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        val main = activity as? com.example.chronovaultwms.MainActivity
+                        if (main != null) {
+                            main.onUserAuthenticated(user.role, user.username)
+                        } else if (user.role == "ACCOUNTANT" || user.role == "STORE_OWNER") {
                             val manager = parentFragmentManager
                             manager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
                             manager.beginTransaction()
                                 .replace(R.id.fragmentContainer, DashboardOverviewFragment())
                                 .commit()
                         }
-                        Toast.makeText(
-                            requireContext(),
-                            "Xin chào ${user.fullName} (${user.role})!",
-                            Toast.LENGTH_LONG
-                        ).show()
                     } else {
                         Toast.makeText(
                             requireContext(),

@@ -37,5 +37,17 @@ interface SerialDao {
 
     @Query("SELECT COUNT(*) FROM serials WHERE productCode = :productCode AND status IN ('IN_STOCK', 'ALLOCATED', 'DISPLAY', 'DEFECTIVE', 'DEFECT')")
     suspend fun warehouseCount(productCode: String): Int
+
+    @Query("SELECT * FROM serials WHERE status IN (:statuses) ORDER BY importDate DESC, serialNumber ASC")
+    suspend fun getSerialsByStatuses(statuses: List<String>): List<SerialEntity>
+
+    @Query("SELECT * FROM serials WHERE currentLocation LIKE '%' || :binPattern || '%' ORDER BY serialNumber ASC")
+    suspend fun getSerialsByBin(binPattern: String): List<SerialEntity>
+
+    @Query("UPDATE serials SET status = :newStatus, qcNotes = :qcNotes WHERE serialNumber = :serialNumber")
+    suspend fun updateSerialQuality(serialNumber: String, newStatus: String, qcNotes: String)
+
+    @Query("UPDATE serials SET currentLocation = :newLocation WHERE serialNumber = :serialNumber")
+    suspend fun updateSerialBin(serialNumber: String, newLocation: String)
 }
 

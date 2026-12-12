@@ -1,13 +1,68 @@
 package com.example.chronovaultwms.inventory
 
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.widget.TextView
 import androidx.fragment.app.Fragment
+import com.example.chronovaultwms.MainActivity
+import com.example.chronovaultwms.R
+import com.example.chronovaultwms.core.auth.SessionManager
+import com.google.android.material.tabs.TabLayout
 
 /**
- * Phân hệ Quản lý Tồn Kho, Vị Trí Kệ Bin/Rack & Kiểm Kê
- * Phụ trách: TV4 - Trần Công Tú
- * Chức năng: F4.1 - F4.9 (Sơ đồ két sắt/tủ kính Bin/Rack, Thẻ kho Stock Card, Phiếu kiểm kê Blind Audit)
+ * Phân hệ 4: Quản lý Tồn Kho, Vị Trí Kệ Bin/Rack & Kiểm Kê
+ * Phụ trách: TV4 - Võ Công Tâm
+ * Tích hợp 3 màn hình con: Sơ đồ Kệ (LocationMatrixFragment), Chất lượng (InventoryStatusFragment),
+ * Thẻ kho (StockCardFragment) và màn hình Kiểm kê mù (StockAuditActivity).
  */
-class WarehouseMapFragment : Fragment() {
-    // TV4 triển khai sơ đồ kho và quét mã kiểm kê tại đây
-}
+class WarehouseMapFragment : Fragment(R.layout.fragment_warehouse_map) {
 
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        val session = SessionManager(requireContext())
+        val tvSession = view.findViewById<TextView>(R.id.tvInventorySession)
+        val btnAudit = view.findViewById<TextView>(R.id.btnOpenStockAudit)
+        val btnLogout = view.findViewById<TextView>(R.id.btnInventoryLogout)
+        val tabLayout = view.findViewById<TabLayout>(R.id.tabInventoryHub)
+
+        tvSession.text = "👤 ${session.getFullName() ?: "Võ Công Tâm"} (${session.getRole() ?: "WAREHOUSE_MANAGER"})"
+
+        btnAudit.setOnClickListener {
+            startActivity(Intent(requireContext(), StockAuditActivity::class.java))
+        }
+
+        btnLogout.setOnClickListener {
+            (activity as? MainActivity)?.logoutAndReturnToLogin()
+        }
+
+        tabLayout.removeAllTabs()
+        tabLayout.addTab(tabLayout.newTab().setText("Sơ đồ Kệ"))
+        tabLayout.addTab(tabLayout.newTab().setText("Chất lượng"))
+        tabLayout.addTab(tabLayout.newTab().setText("Thẻ kho"))
+
+        fun showChild(index: Int) {
+            val child: Fragment = when (index) {
+                1 -> InventoryStatusFragment()
+                2 -> StockCardFragment()
+                else -> LocationMatrixFragment()
+            }
+            childFragmentManager.beginTransaction()
+                .replace(R.id.inventoryChildContainer, child)
+                .commit()
+        }
+
+        tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab?) {
+                showChild(tab?.position ?: 0)
+            }
+            override fun onTabUnselected(tab: TabLayout.Tab?) {}
+            override fun onTabReselected(tab: TabLayout.Tab?) {}
+        })
+
+        if (savedInstanceState == null) {
+            showChild(0)
+        }
+    }
+}

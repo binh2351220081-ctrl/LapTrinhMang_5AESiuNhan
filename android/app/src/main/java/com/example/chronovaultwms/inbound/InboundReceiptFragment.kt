@@ -10,4 +10,3 @@ import androidx.fragment.app.Fragment
 class InboundReceiptFragment : Fragment() {
     // TV2 triển khai quy trình tạo đơn mua và nhập kho tại đây
 }
-

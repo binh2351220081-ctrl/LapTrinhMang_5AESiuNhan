@@ -41,12 +41,17 @@ class DashboardOverviewFragment : Fragment() {
         binding.rvTopProducts.apply { layoutManager = LinearLayoutManager(requireContext()); adapter = topProductAdapter }
         binding.rvActivities.apply { layoutManager = LinearLayoutManager(requireContext()); adapter = activityAdapter }
         binding.btnDashboardLogout.setOnClickListener {
-            com.example.chronovaultwms.core.auth.SessionManager(requireContext()).clearSession()
-            val manager = parentFragmentManager
-            manager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
-            manager.beginTransaction()
-                .replace(R.id.fragmentContainer, ProductListFragment())
-                .commit()
+            val main = activity as? com.example.chronovaultwms.MainActivity
+            if (main != null) {
+                main.logoutAndReturnToLogin()
+            } else {
+                com.example.chronovaultwms.core.auth.SessionManager(requireContext()).clearSession()
+                val manager = parentFragmentManager
+                manager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+                manager.beginTransaction()
+                    .replace(R.id.fragmentContainer, ProductListFragment())
+                    .commit()
+            }
         }
         binding.btnDashboardReports.setOnClickListener { open(ReportContainerFragment()) }
         viewLifecycleOwner.lifecycleScope.launch {

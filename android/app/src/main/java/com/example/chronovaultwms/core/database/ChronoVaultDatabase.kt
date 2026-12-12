@@ -47,6 +47,7 @@ abstract class ChronoVaultDatabase : RoomDatabase() {
                     "chronovault_wms.db"
                 )
                 .addMigrations(OutboundMigrations.MIGRATION_5_6)
+                .fallbackToDestructiveMigrationFrom(true, 1, 2, 3, 4)
                 .build()
                 INSTANCE = instance
                 instance

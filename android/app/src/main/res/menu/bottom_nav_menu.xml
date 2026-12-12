@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_products"
+        android:icon="@android:drawable/ic_menu_sort_by_size"
+        android:title="Sản phẩm" />
+    <item
+        android:id="@+id/nav_inbound"
+        android:icon="@android:drawable/ic_menu_add"
+        android:title="Nhập kho" />
+    <item
+        android:id="@+id/nav_outbound"
+        android:icon="@android:drawable/ic_menu_send"
+        android:title="Xuất kho" />
+    <item
+        android:id="@+id/nav_inventory"
+        android:icon="@android:drawable/ic_menu_mylocation"
+        android:title="Kho kệ" />
+    <item
+        android:id="@+id/nav_dashboard"
+        android:icon="@android:drawable/ic_menu_agenda"
+        android:title="Báo cáo" />
+</menu>
+

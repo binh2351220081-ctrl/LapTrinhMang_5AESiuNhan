@@ -66,7 +66,12 @@ class OutboundOrderFragment : Fragment() {
         binding.rvOutboundContent.layoutManager = LinearLayoutManager(requireContext())
         binding.rvOutboundContent.adapter = orderAdapter
         binding.btnBackToProducts.setOnClickListener {
-            if (!parentFragmentManager.popBackStackImmediate()) parentFragmentManager.beginTransaction().replace(R.id.fragmentContainer, ProductListFragment()).commit()
+            val main = activity as? com.example.chronovaultwms.MainActivity
+            if (main != null) {
+                main.navigateToTab(R.id.nav_products)
+            } else if (!parentFragmentManager.popBackStackImmediate()) {
+                parentFragmentManager.beginTransaction().replace(R.id.fragmentContainer, ProductListFragment()).commit()
+            }
         }
         binding.btnRefreshOutbound.setOnClickListener { model.refresh() }
         binding.btnSyncOutbound.setOnClickListener {

@@ -11,15 +11,17 @@ class SessionManager(context: Context) {
         private const val PREF_NAME = "chronovault_session"
         private const val KEY_TOKEN = "jwt_token"
         private const val KEY_USER_ID = "user_id"
+        private const val KEY_USERNAME = "username"
         private const val KEY_FULL_NAME = "full_name"
         private const val KEY_ROLE = "user_role"
         private const val KEY_IS_LOGGED_IN = "is_logged_in"
     }
 
-    fun saveSession(token: String, userId: String, fullName: String, role: String) {
+    fun saveSession(token: String, userId: String, fullName: String, role: String, username: String = "") {
         prefs.edit().apply {
             putString(KEY_TOKEN, token)
             putString(KEY_USER_ID, userId)
+            putString(KEY_USERNAME, username)
             putString(KEY_FULL_NAME, fullName)
             putString(KEY_ROLE, role)
             putBoolean(KEY_IS_LOGGED_IN, true)
@@ -29,6 +31,7 @@ class SessionManager(context: Context) {
 
     fun getToken(): String? = prefs.getString(KEY_TOKEN, null)
     fun getUserId(): String? = prefs.getString(KEY_USER_ID, null)
+    fun getUsername(): String? = prefs.getString(KEY_USERNAME, null)
     fun getFullName(): String? = prefs.getString(KEY_FULL_NAME, null)
     fun getRole(): String? = prefs.getString(KEY_ROLE, null)
     fun isLoggedIn(): Boolean = prefs.getBoolean(KEY_IS_LOGGED_IN, false)
