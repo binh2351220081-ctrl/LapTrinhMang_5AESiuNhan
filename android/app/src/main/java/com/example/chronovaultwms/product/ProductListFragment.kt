@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.chronovaultwms.R
 import com.example.chronovaultwms.core.auth.SessionManager
+import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 import com.example.chronovaultwms.core.database.AuditLogDao
 import com.example.chronovaultwms.core.database.AuditLogEntity
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
@@ -315,6 +316,15 @@ class ProductListFragment : Fragment() {
                         withContext(Dispatchers.IO) {
                             auditLogDao.insertLog(log)
                         }
+                        WarehouseEventSyncManager.recordAndSync(
+                            context = requireContext(),
+                            module = WarehouseEventSyncManager.MODULE_TV1,
+                            eventType = "TV1_USER_LOGIN",
+                            aggregateId = user.username,
+                            actorName = user.fullName,
+                            summary = "Đăng nhập hệ thống (${user.role})",
+                            extras = mapOf("role" to user.role, "userId" to user.userId)
+                        )
 
                         sessionManager.saveSession("jwt_${user.userId}", user.userId, user.fullName, user.role, user.username)
                         updateUserHeader()
@@ -549,6 +559,15 @@ class ProductListFragment : Fragment() {
                     )
                     auditLogDao.insertLog(log)
                 }
+                WarehouseEventSyncManager.recordAndSync(
+                    context = requireContext(),
+                    module = WarehouseEventSyncManager.MODULE_TV1,
+                    eventType = "TV1_USER_UPDATED",
+                    aggregateId = user.userId,
+                    actorName = sessionManager.getFullName() ?: user.fullName,
+                    summary = "Cập nhật hồ sơ @${user.username} -> $newEmail",
+                    extras = mapOf("username" to user.username, "email" to newEmail)
+                )
 
                 // Nếu đang chỉnh sửa tài khoản hiện tại, cập nhật lại Session & Header
                 if (sessionManager.getUserId() == user.userId) {
@@ -701,6 +720,15 @@ class ProductListFragment : Fragment() {
                     auditLogDao.insertLog(auditLog)
                     allProducts = productDao.getAllProducts()
                 }
+                WarehouseEventSyncManager.recordAndSync(
+                    context = requireContext(),
+                    module = WarehouseEventSyncManager.MODULE_TV1,
+                    eventType = "TV1_PRODUCT_CREATED",
+                    aggregateId = sku,
+                    actorName = actorName,
+                    summary = "Khai báo mẫu $name ($stock chiếc)",
+                    extras = mapOf("productCode" to sku, "brand" to brand, "quantity" to stock)
+                )
 
                 adapter.updateList(allProducts)
                 binding.tvTotalCount.text = "Tổng danh mục: ${allProducts.size} mẫu đồng hồ"

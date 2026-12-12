@@ -14,6 +14,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.chronovaultwms.R
+import com.example.chronovaultwms.core.auth.SessionManager
+import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 import com.example.chronovaultwms.dashboard.DashboardOverviewFragment
 import com.example.chronovaultwms.dashboard.export.ReportExportManager
 import com.example.chronovaultwms.dashboard.export.ReportPrintManager
@@ -47,7 +49,20 @@ class ReportContainerFragment : Fragment() {
         binding.btnFromDate.setOnClickListener { showDatePicker(true) }
         binding.btnToDate.setOnClickListener { showDatePicker(false) }
         binding.btnExportCsv.setOnClickListener { exportCurrentReport() }
-        binding.btnPrint.setOnClickListener { currentReport?.let { ReportPrintManager.printA4(requireContext(), it) } }
+        binding.btnPrint.setOnClickListener {
+            currentReport?.let { report ->
+                ReportPrintManager.printA4(requireContext(), report)
+                WarehouseEventSyncManager.recordAndSync(
+                    context = requireContext(),
+                    module = WarehouseEventSyncManager.MODULE_TV5,
+                    eventType = "TV5_REPORT_PRINTED",
+                    aggregateId = report.type.name,
+                    actorName = SessionManager(requireContext()).getFullName() ?: "Trần Công Tú",
+                    summary = "In A4 báo cáo ${report.title}",
+                    extras = mapOf("reportType" to report.type.name, "rowCount" to report.rows.size)
+                )
+            }
+        }
         binding.btnDashboardBack.setOnClickListener { returnToDashboard() }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.state.collect(::render) }
@@ -79,7 +94,18 @@ class ReportContainerFragment : Fragment() {
     private fun exportCurrentReport() {
         val report = currentReport ?: return
         runCatching { ReportExportManager.exportCsv(requireContext(), report) }
-            .onSuccess { Toast.makeText(requireContext(), "Đã xuất báo cáo: $it", Toast.LENGTH_LONG).show() }
+            .onSuccess {
+                Toast.makeText(requireContext(), "Đã xuất báo cáo: $it", Toast.LENGTH_LONG).show()
+                WarehouseEventSyncManager.recordAndSync(
+                    context = requireContext(),
+                    module = WarehouseEventSyncManager.MODULE_TV5,
+                    eventType = "TV5_REPORT_EXPORTED",
+                    aggregateId = report.type.name,
+                    actorName = SessionManager(requireContext()).getFullName() ?: "Trần Công Tú",
+                    summary = "Xuất CSV báo cáo ${report.title}",
+                    extras = mapOf("reportType" to report.type.name, "rowCount" to report.rows.size)
+                )
+            }
             .onFailure { Toast.makeText(requireContext(), "Xuất CSV thất bại: ${it.message}", Toast.LENGTH_LONG).show() }
     }
 

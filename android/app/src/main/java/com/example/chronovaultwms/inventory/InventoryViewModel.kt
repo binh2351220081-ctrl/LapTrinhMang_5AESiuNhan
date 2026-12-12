@@ -9,6 +9,7 @@ import com.example.chronovaultwms.core.database.AuditLogEntity
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
 import com.example.chronovaultwms.core.database.SerialEntity
 import com.example.chronovaultwms.core.database.StockMovementEntity
+import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -96,6 +97,15 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
                     ipAddress = "192.168.1.104 - Inventory Terminal"
                 )
             )
+            WarehouseEventSyncManager.recordAndSync(
+                context = getApplication(),
+                module = WarehouseEventSyncManager.MODULE_TV4,
+                eventType = "TV4_QUALITY_CHANGED",
+                aggregateId = serialNumber,
+                actorName = actorName,
+                summary = "Đổi chất lượng $serialNumber -> $newStatus ($note)",
+                extras = mapOf("serialNumber" to serialNumber, "newStatus" to newStatus)
+            )
             loadSerialsByQuality(currentGroup)
             loadAllSerials()
         }
@@ -118,6 +128,15 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
                     details = "Điều chuyển Serial $serialNumber sang vị trí $newBin",
                     ipAddress = "192.168.1.104 - Inventory Terminal"
                 )
+            )
+            WarehouseEventSyncManager.recordAndSync(
+                context = getApplication(),
+                module = WarehouseEventSyncManager.MODULE_TV4,
+                eventType = "TV4_BIN_RELOCATED",
+                aggregateId = serialNumber,
+                actorName = actorName,
+                summary = "Điều chuyển $serialNumber sang $newBin",
+                extras = mapOf("serialNumber" to serialNumber, "newBin" to newBin)
             )
             loadAllSerials()
         }
@@ -151,6 +170,15 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
                     details = "Kiểm kê khu vực $targetBin: Khớp ${matched.size}, Thừa ${surplus.size}, Thiếu ${deficit.size}.",
                     ipAddress = "192.168.1.104 - Audit Terminal"
                 )
+            )
+            WarehouseEventSyncManager.recordAndSync(
+                context = getApplication(),
+                module = WarehouseEventSyncManager.MODULE_TV4,
+                eventType = "TV4_STOCK_AUDITED",
+                aggregateId = targetBin,
+                actorName = actorName,
+                summary = "Kiểm kê $targetBin: Khớp ${matched.size} | Thừa ${surplus.size} | Thiếu ${deficit.size}",
+                extras = mapOf("targetBin" to targetBin, "matched" to matched.size, "surplus" to surplus.size, "deficit" to deficit.size)
             )
         }
     }
