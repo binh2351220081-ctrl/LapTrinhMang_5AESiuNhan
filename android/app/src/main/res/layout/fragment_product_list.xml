@@ -74,11 +74,12 @@
                     android:textSize="11sp"
                     android:layout_marginEnd="6dp" />
 
-                <!-- Nút Chuyển Sang TV3: Điều Phối Xuất Kho -->
+                <!-- Nút Chuyển Sang TV3 (ẩn vì đã có thanh BottomNavigation ở đáy màn hình) -->
                 <TextView
                     android:id="@+id/btnNavOutbound"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:visibility="gone"
                     android:background="@drawable/bg_search_input"
                     android:backgroundTint="@color/accent_gold"
                     android:paddingStart="8dp"
