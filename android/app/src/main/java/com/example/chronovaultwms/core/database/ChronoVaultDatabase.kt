@@ -4,6 +4,14 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.example.chronovaultwms.inbound.InboundDao
+import com.example.chronovaultwms.inbound.InboundReceiptEntity
+import com.example.chronovaultwms.inbound.InboundScanEntity
+import com.example.chronovaultwms.inbound.InboundSupplierEntity
+import com.example.chronovaultwms.inbound.InboundSupplierPaymentEntity
+import com.example.chronovaultwms.inbound.InboundSupplierReturnEntity
+import com.example.chronovaultwms.inbound.InboundPurchaseOrderEntity
+import com.example.chronovaultwms.inbound.InboundMigrations
 
 @Database(
     entities = [
@@ -20,9 +28,15 @@ import androidx.room.RoomDatabase
         OutboundReturnEntity::class,
         OutboundOtherDispatchEntity::class,
         StockMovementEntity::class,
-        OutboundSyncEventEntity::class
+        OutboundSyncEventEntity::class,
+        InboundSupplierEntity::class,
+        InboundReceiptEntity::class,
+        InboundScanEntity::class,
+        InboundSupplierPaymentEntity::class,
+        InboundSupplierReturnEntity::class,
+        InboundPurchaseOrderEntity::class
     ],
-    version = 6,
+    version = 8,
     exportSchema = false
 )
 abstract class ChronoVaultDatabase : RoomDatabase() {
@@ -34,6 +48,7 @@ abstract class ChronoVaultDatabase : RoomDatabase() {
     abstract fun outboundOrderDao(): OutboundOrderDao
     abstract fun dealerReceiptDao(): DealerReceiptDao
     abstract fun outboundWorkflowDao(): OutboundWorkflowDao
+    abstract fun inboundDao(): InboundDao
 
     companion object {
         @Volatile
@@ -46,7 +61,7 @@ abstract class ChronoVaultDatabase : RoomDatabase() {
                     ChronoVaultDatabase::class.java,
                     "chronovault_wms.db"
                 )
-                .addMigrations(OutboundMigrations.MIGRATION_5_6)
+                .addMigrations(OutboundMigrations.MIGRATION_5_6, InboundMigrations.MIGRATION_6_7, InboundMigrations.MIGRATION_7_8)
                 .fallbackToDestructiveMigrationFrom(true, 1, 2, 3, 4)
                 .build()
                 INSTANCE = instance
