@@ -358,6 +358,7 @@ class ChronoVaultSocketServer:
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         server_sock.bind((self.host, self.port))
         server_sock.listen(32)
+        server_sock.settimeout(0.5)
 
         print("=" * 74, flush=True)
         print("  CHRONOVAULT WMS - STANDALONE TCP SOCKET SERVER (THUAN TCP, KHONG HTTP)", flush=True)
@@ -374,7 +375,10 @@ class ChronoVaultSocketServer:
 
         try:
             while True:
-                client_sock, addr = server_sock.accept()
+                try:
+                    client_sock, addr = server_sock.accept()
+                except socket.timeout:
+                    continue
                 worker = threading.Thread(
                     target=self.handle_client,
                     args=(client_sock, addr),
