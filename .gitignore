@@ -32,3 +32,9 @@ Thumbs.db
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+
+# Standalone TCP Socket Server runtime files
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+server_uploads/

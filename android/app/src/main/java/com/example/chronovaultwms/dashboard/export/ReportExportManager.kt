@@ -9,8 +9,17 @@ import com.example.chronovaultwms.dashboard.model.ReportTable
 import java.io.File
 
 object ReportExportManager {
+    fun buildCsvFileName(report: ReportTable): String =
+        "ChronoVault_${report.type.name}_${report.period.from}_${report.period.to}.csv"
+
+    fun buildCsvBytes(report: ReportTable): ByteArray {
+        val buffer = java.io.StringWriter()
+        writeCsv(buffer, report)
+        return buffer.toString().toByteArray(Charsets.UTF_8)
+    }
+
     fun exportCsv(context: Context, report: ReportTable): String {
-        val fileName = "ChronoVault_${report.type.name}_${report.period.from}_${report.period.to}.csv"
+        val fileName = buildCsvFileName(report)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val directory = File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "ChronoVault").apply { mkdirs() }
             val file = File(directory, fileName)

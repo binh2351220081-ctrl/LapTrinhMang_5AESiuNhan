@@ -57,11 +57,8 @@ dependencies {
         // Sử dụng KSP chuẩn cho Room Database trong Android hiện đại:
         ksp("androidx.room:room-compiler:$roomVersion")
 
-        // --- 3. RETROFIT 2 & OKHTTP (Lập trình mạng, Gọi API Backend) ---
-        val retrofitVersion = "2.9.0"
-        implementation("com.squareup.retrofit2:retrofit:$retrofitVersion")
-        implementation("com.squareup.retrofit2:converter-gson:$retrofitVersion")
-        implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+        // --- 3. ĐÓNG GÓI DỮ LIỆU GÓI TIN TCP SOCKET (Thuần java.net.Socket, không dùng HTTP/Retrofit/OkHttp) ---
+        implementation("com.google.code.gson:gson:2.8.5")
 
         // --- 4. COROUTINES & LIFECYCLE (Xử lý đa luồng & MVVM ViewModel) ---
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")

@@ -422,10 +422,14 @@ class OutboundLogisticsManagerTest {
     }
 
     @Test
-    fun outboundNetworkClient_formatsBearerHeaderAndBuildsRfc8259JsonPayloads() {
-        assertEquals("Bearer eyJhbGci", OutboundNetworkClient.formatBearerHeader("eyJhbGci"))
-        assertEquals("Bearer already_prefixed", OutboundNetworkClient.formatBearerHeader("Bearer already_prefixed"))
-        assertThrows(IllegalArgumentException::class.java) { OutboundNetworkClient.formatBearerHeader(null) }
+    fun outboundNetworkClient_parsesTcpSocketEndpointRejectsHttpAndBuildsPayloads() {
+        val ep = OutboundNetworkClient.parseSocketAddress("10.0.2.2:9090")
+        assertEquals("10.0.2.2", ep.host)
+        assertEquals(9090, ep.port)
+        assertThrows(IllegalArgumentException::class.java) { OutboundNetworkClient.parseSocketAddress("http://10.0.2.2:8080") }
+        assertThrows(IllegalArgumentException::class.java) { OutboundNetworkClient.parseSocketAddress("https://example.com") }
+        assertEquals("chronovault-demo-2026", OutboundNetworkClient.validateSocketToken(" chronovault-demo-2026 "))
+        assertThrows(IllegalArgumentException::class.java) { OutboundNetworkClient.validateSocketToken(null) }
 
         val order = ds2026001()
         val reservedJson = OutboundNetworkClient.buildStockReservedPayload(order)
