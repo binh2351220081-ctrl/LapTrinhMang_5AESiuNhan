@@ -295,22 +295,22 @@ def generate_master_report():
         tr.getparent().remove(tr)
         
     t2_data = [
-        ("ENT-01", "User (Người dùng)", "Quản lý thông tin tài khoản nhân viên và lãnh đạo trong hệ thống WMS.", "user_id, username, full_name, email, password_hash, role_code, is_active"),
-        ("ENT-02", "Role (Vai trò RBAC)", "Quản lý 5 nhóm quyền hạn truy cập nghiệp vụ trong hệ thống.", "role_code, role_name, description, permissions_json"),
-        ("ENT-03", "Product (Mẫu đồng hồ)", "Lưu trữ Master Data mẫu đồng hồ cao cấp chuẩn Luxury Horology.", "sku, name, brand, collection, wholesale_price, conversion_rate, min_stock_alert"),
-        ("ENT-04", "Brand (Thương hiệu)", "Danh bạ các hãng đồng hồ xa xỉ chính hãng (Thụy Sỹ, Nhật, Đức).", "brand_id, brand_code, name, country_of_origin, website"),
-        ("ENT-05", "UnitOfMeasure (ĐVT)", "Định nghĩa quy cách đóng gói đa cấp (Chiếc, Thùng, Hộp).", "uom_id, uom_code, uom_name, is_base_unit, description"),
-        ("ENT-06", "Supplier (Nhà cung cấp)", "Quản lý thông tin đối tác chế tác và phân phối đồng hồ quốc tế.", "supplier_id, supplier_code, name, tax_code, current_debt, bank_account"),
-        ("ENT-07", "InboundReceipt (Phiếu nhập)", "Lưu trữ thông tin chứng từ lô hàng nhập khẩu từ nhà cung cấp.", "receipt_id, receipt_code, supplier_id, total_amount, status, created_at"),
-        ("ENT-08", "SerialEntity (Mã Serial)", "Định danh duy nhất 100% từng chiếc đồng hồ xa xỉ trong kho.", "serial_id, serial_number, product_sku, specific_cost, status, bin_location_id"),
-        ("ENT-09", "PaymentVoucher (Phiếu chi)", "Chứng từ ủy nhiệm chi thanh toán nợ cho nhà cung cấp.", "voucher_id, voucher_code, supplier_id, payment_amount, payment_method"),
-        ("ENT-10", "Dealer (Đại lý B2B)", "Quản lý hồ sơ đối tác đại lý tiếp nhận phân phối độc quyền và hạn mức tín dụng.", "dealer_id, dealer_code, name, tier, credit_limit, current_debt, discount_rate"),
-        ("ENT-11", "OutboundOrder (Lệnh xuất)", "Lưu trữ thông tin xuất kho phân phối đại lý B2B và trạng thái khóa giữ chỗ tồn kho.", "order_id, order_code, dealer_id, total_amount, reservation_status, order_status"),
-        ("ENT-12", "BinLocation (Ô kệ vị trí kho)", "Quản lý ma trận ngăn kệ tủ sắt chống trộm K1/K2, sức chứa tối đa và trực quan hóa màu sắc cảnh báo.", "bin_id, rack_code, bin_code, zone_type, max_capacity, current_quantity, status_color"),
-        ("ENT-13", "StockAudit (Đợt kiểm kê & Biên bản)", "Lưu trữ đợt kiểm kê theo phạm vi ô kệ, kết quả đối soát tự động và chữ ký phê duyệt xử lý chênh lệch.", "audit_id, audit_code, bin_code, auditor_id, manager_id, status, matched_count, surplus_count, deficit_count"),
-        ("ENT-14", "StockCard (Sổ Thẻ kho điện tử)", "Nhật ký kế toán biến động (+/-) theo trục thời gian, liên kết chứng từ gốc phục vụ truy vết 100% vòng đời.", "card_id, serial_number, movement_type, reference_doc, quantity_change, closing_stock, performer_id"),
-        ("ENT-15", "DashboardKPI (Chỉ số điều hành)", "Tập hợp các số liệu đo lường hiệu năng hoạt động của toàn bộ kho vận theo thời gian thực.", "total_stock_value, monthly_revenue, new_orders_count, available_stock, return_rate"),
-        ("ENT-16", "ReportTable (Bảng dữ liệu báo cáo)", "Cấu trúc dữ liệu trung gian phục vụ hiển thị 9 báo cáo chuyên sâu và xuất tệp CSV.", "report_code, title, generated_at, filter_date_range, rows, summary_metrics")
+        ("ENT-01", "User (Người dùng)", "Quản lý thông tin tài khoản nhân viên và lãnh đạo trong hệ thống WMS.", "user_id, username, full_name, email, password_hash, role_code, is_active", "N-1 với Role (ENT-02); 1-N với InboundReceipt (ENT-07), OutboundOrder (ENT-11), StockAudit (ENT-13), StockCard (ENT-14), AuditLog."),
+        ("ENT-02", "Role (Vai trò RBAC)", "Quản lý 5 nhóm quyền hạn truy cập nghiệp vụ trong hệ thống.", "role_code, role_name, description, permissions_json", "1-N với User (ENT-01) - gán 5 quyền: SYSTEM_ADMIN, STORE_OWNER, WAREHOUSE_MANAGER, OPERATIONS_STAFF, ACCOUNTANT."),
+        ("ENT-03", "Product (Mẫu đồng hồ)", "Lưu trữ Master Data mẫu đồng hồ cao cấp chuẩn Luxury Horology.", "sku, name, brand, collection, wholesale_price, conversion_rate, min_stock_alert", "N-1 với Brand (ENT-04); N-1 với UnitOfMeasure (ENT-05); 1-N với SerialEntity (ENT-08); 1-N với StockCard (ENT-14)."),
+        ("ENT-04", "Brand (Thương hiệu)", "Danh bạ các hãng đồng hồ xa xỉ chính hãng (Thụy Sỹ, Nhật, Đức).", "brand_id, brand_code, name, country_of_origin, website", "1-N với Product (ENT-03); N-N với Supplier (ENT-06) qua quan hệ phân phối ủy quyền."),
+        ("ENT-05", "UnitOfMeasure (ĐVT)", "Định nghĩa quy cách đóng gói đa cấp (Chiếc, Thùng, Hộp).", "uom_id, uom_code, uom_name, is_base_unit, description", "1-N với Product (ENT-03) (quy định hệ số quy đổi và MOQ); 1-N với chi tiết chứng từ Nhập (ENT-07) và Xuất (ENT-11)."),
+        ("ENT-06", "Supplier (Nhà cung cấp)", "Quản lý thông tin đối tác chế tác và phân phối đồng hồ quốc tế.", "supplier_id, supplier_code, name, tax_code, current_debt, bank_account", "1-N với InboundReceipt (ENT-07) (phát hành lô hàng); 1-N với PaymentVoucher (ENT-09) (phiếu chi trả nợ làm giảm current_debt)."),
+        ("ENT-07", "InboundReceipt (Phiếu nhập)", "Lưu trữ thông tin chứng từ lô hàng nhập khẩu từ nhà cung cấp.", "receipt_id, receipt_code, supplier_id, total_amount, status, created_at", "N-1 với Supplier (ENT-06); N-1 với User (ENT-01); 1-N với SerialEntity (ENT-08) (kích hoạt nhập kho); 1-N với StockCard (ENT-14)."),
+        ("ENT-08", "SerialEntity (Mã Serial)", "Định danh duy nhất 100% từng chiếc đồng hồ xa xỉ trong kho.", "serial_id, serial_number, product_sku, specific_cost, status, bin_location_id", "N-1 với Product (ENT-03); N-1 với InboundReceipt (ENT-07); N-1 với BinLocation (ENT-12); N-1 với OutboundOrder (ENT-11); 1-N với StockCard (ENT-14)."),
+        ("ENT-09", "PaymentVoucher (Phiếu chi)", "Chứng từ ủy nhiệm chi thanh toán nợ cho nhà cung cấp.", "voucher_id, voucher_code, supplier_id, payment_amount, payment_method", "N-1 với Supplier (ENT-06) (cấn trừ công nợ); N-1 với User (ENT-01) (Kế toán lập, Chủ kho duyệt); 1-1/1-N với DashboardKPI (ENT-15) (dòng tiền chi)."),
+        ("ENT-10", "Dealer (Đại lý B2B)", "Quản lý hồ sơ đối tác đại lý tiếp nhận phân phối độc quyền và hạn mức tín dụng.", "dealer_id, dealer_code, name, tier, credit_limit, current_debt, discount_rate", "1-N với OutboundOrder (ENT-11) (ràng buộc: current_debt + order <= credit_limit); 1-N với DealerReceipt (thu tiền giảm nợ, khôi phục hạn mức)."),
+        ("ENT-11", "OutboundOrder (Lệnh xuất)", "Lưu trữ thông tin xuất kho phân phối đại lý B2B và trạng thái khóa giữ chỗ tồn kho.", "order_id, order_code, dealer_id, total_amount, reservation_status, order_status", "N-1 với Dealer (ENT-10); N-1 với User (ENT-01); 1-N với SerialEntity (ENT-08) (khóa giữ chỗ RESERVED và xuất bán); 1-N với StockCard (ENT-14)."),
+        ("ENT-12", "BinLocation (Ô kệ vị trí kho)", "Quản lý ma trận ngăn kệ tủ sắt chống trộm K1/K2, sức chứa tối đa và trực quan hóa màu sắc cảnh báo.", "bin_id, rack_code, bin_code, zone_type, max_capacity, current_quantity, status_color", "1-N với SerialEntity (ENT-08) (ràng buộc: current_quantity <= max_capacity); 1-N với StockAudit (ENT-13) (phạm vi ô kệ kiểm kê)."),
+        ("ENT-13", "StockAudit (Đợt kiểm kê & Biên bản)", "Lưu trữ đợt kiểm kê theo phạm vi ô kệ, kết quả đối soát tự động và chữ ký phê duyệt xử lý chênh lệch.", "audit_id, audit_code, bin_code, auditor_id, manager_id, status, matched_count, surplus_count, deficit_count", "N-1 với BinLocation (ENT-12); N-1 với User (ENT-01) (auditor_id quét và manager_id ký duyệt); 1-N với SerialEntity (ENT-08) (đối soát so khớp)."),
+        ("ENT-14", "StockCard (Sổ Thẻ kho điện tử)", "Nhật ký kế toán biến động (+/-) theo trục thời gian, liên kết chứng từ gốc phục vụ truy vết 100% vòng đời.", "card_id, serial_number, movement_type, reference_doc, quantity_change, closing_stock, performer_id", "N-1 với SerialEntity (ENT-08) & Product (ENT-03); N-1 với User (ENT-01); N-1 với chứng từ gốc (InboundReceipt, OutboundOrder, StockAudit)."),
+        ("ENT-15", "DashboardKPI (Chỉ số điều hành)", "Tập hợp các số liệu đo lường hiệu năng hoạt động của toàn bộ kho vận theo thời gian thực.", "total_stock_value, monthly_revenue, new_orders_count, available_stock, return_rate", "Quan hệ tổng hợp (Aggregation): Tính toán tức thời từ SerialEntity (giá trị kho), OutboundOrder (doanh thu), InboundReceipt (nhập), Dealer (công nợ)."),
+        ("ENT-16", "ReportTable (Bảng dữ liệu báo cáo)", "Cấu trúc dữ liệu trung gian phục vụ hiển thị 9 báo cáo chuyên sâu và xuất tệp CSV.", "report_code, title, generated_at, filter_date_range, rows, summary_metrics", "Quan hệ kết xuất (Projection/View): Trích xuất từ Product, SerialEntity, InboundReceipt, OutboundOrder, Supplier, Dealer, StockCard.")
     ]
     for row_idx, item in enumerate(t2_data):
         row = t2.add_row()
@@ -1522,13 +1522,16 @@ def generate_master_report():
     # =============================================================
     # BƯỚC 4: LƯU FILE WORD CHÍNH THỨC
     # =============================================================
-    try:
-        doc.save(output_path)
-        print(f"SUCCESS: Đã xuất file báo cáo Master tích hợp HOÀN HẢO 5 PHÂN HỆ (100% ĐỒ ÁN) thành công tại:\n{output_path}")
-    except PermissionError:
-        alt_path = r"D:\cntt\pbhb\Document\BAO_CAO_PHAN_TICH_HE_THONG_THONG_TIN_CHRONOVAULT_WMS_CAP_NHAT.docx"
-        doc.save(alt_path)
-        print(f"LOCKED: File chính đang mở trong Word, đã lưu sang file dự phòng:\n{alt_path}")
+    target_paths = [
+        output_path,
+        r"D:\cntt\pbhb\Document\BAO_CAO_CHRONOVAULT_WMS.docx"
+    ]
+    for target in target_paths:
+        try:
+            doc.save(target)
+            print(f"SUCCESS: Đã lưu báo cáo tại {target}")
+        except PermissionError:
+            print(f"LOCKED: File {target} đang mở trong Word, bỏ qua.")
 
 if __name__ == "__main__":
     generate_master_report()
