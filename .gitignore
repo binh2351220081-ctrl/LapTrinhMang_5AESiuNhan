@@ -28,3 +28,7 @@ Thumbs.db
 **/local.properties
 *.iml
 .cxx/
+
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
