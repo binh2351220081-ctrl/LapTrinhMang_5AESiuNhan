@@ -3,6 +3,7 @@ package com.example.chronovaultwms.outbound
 import com.example.chronovaultwms.core.database.DatabaseSeeder
 import com.example.chronovaultwms.core.database.OutboundOrderEntity
 import com.example.chronovaultwms.core.database.SerialEntity
+import com.example.chronovaultwms.core.network.ChronoVaultSocketClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -373,6 +374,7 @@ class OutboundLogisticsManagerTest {
             actorRole = "STORE_OWNER"
         )
         assertTrue(approvedDestroy.isValid)
+        assertEquals("LIQUIDATED", OutboundLogisticsManager.SERIAL_DESTROYED)
         assertEquals(OutboundLogisticsManager.SERIAL_DESTROYED, approvedDestroy.targetStatus)
 
         val warrantyResult = OutboundLogisticsManager.evaluateNonCommercialDispatch(
@@ -381,6 +383,7 @@ class OutboundLogisticsManagerTest {
             actorRole = "OPERATIONS_STAFF"
         )
         assertTrue(warrantyResult.isValid)
+        assertEquals("WARRANTY", OutboundLogisticsManager.SERIAL_WARRANTY)
         assertEquals(OutboundLogisticsManager.SERIAL_WARRANTY, warrantyResult.targetStatus)
 
         // Xuất bán thanh lý hàng trưng bày (F4.3.3)
@@ -422,14 +425,13 @@ class OutboundLogisticsManagerTest {
     }
 
     @Test
-    fun outboundNetworkClient_parsesTcpSocketEndpointRejectsHttpAndBuildsPayloads() {
-        val ep = OutboundNetworkClient.parseSocketAddress("10.0.2.2:9090")
-        assertEquals("10.0.2.2", ep.host)
-        assertEquals(9090, ep.port)
-        assertThrows(IllegalArgumentException::class.java) { OutboundNetworkClient.parseSocketAddress("http://10.0.2.2:8080") }
-        assertThrows(IllegalArgumentException::class.java) { OutboundNetworkClient.parseSocketAddress("https://example.com") }
-        assertEquals("chronovault-demo-2026", OutboundNetworkClient.validateSocketToken(" chronovault-demo-2026 "))
-        assertThrows(IllegalArgumentException::class.java) { OutboundNetworkClient.validateSocketToken(null) }
+    fun outboundNetworkClient_validatesSocketTokenAndBuildsRfc8259JsonPayloads() {
+        assertEquals("CHRONOVAULT_SOCKET_2026", ChronoVaultSocketClient.normalizeToken("  CHRONOVAULT_SOCKET_2026  "))
+        assertThrows(IllegalArgumentException::class.java) { ChronoVaultSocketClient.normalizeToken(null) }
+        assertThrows(IllegalArgumentException::class.java) { ChronoVaultSocketClient.parseEndpoint("http://10.0.2.2:8080", 9090) }
+        val endpoint = ChronoVaultSocketClient.parseEndpoint("10.0.2.2", 9090)
+        assertEquals("10.0.2.2", endpoint.host)
+        assertEquals(9090, endpoint.port)
 
         val order = ds2026001()
         val reservedJson = OutboundNetworkClient.buildStockReservedPayload(order)
@@ -447,6 +449,48 @@ class OutboundLogisticsManagerTest {
         assertTrue(dispatchedJson.contains("RLX-SUB-2026-001"))
         assertTrue(dispatchedJson.contains("RLX-SUB-2026-004"))
         assertTrue(dispatchedJson.contains("26/03/2026 14:30"))
+    }
+
+    @Test
+    fun evaluateDealerCustody_accumulatesCurrentDebtCommittedOrdersAndNewLiability() {
+        val galle = galleWatchDealer()
+        val blocked = OutboundLogisticsManager.evaluateDealerCustody(
+            dealer = galle,
+            totalValuation = 800_000_000.0,
+            collateralDeposit = 0.0,
+            committedLiability = 500_000_000.0
+        )
+        assertEquals(3_100_000_000.0, blocked.projectedCustody, 0.01)
+        assertEquals(100_000_000.0, blocked.excessCustodyAmount, 0.01)
+        assertTrue(blocked.isOverCustodyLimit)
+
+        val allowed = OutboundLogisticsManager.evaluateDealerCustody(
+            dealer = galle,
+            totalValuation = 800_000_000.0,
+            collateralDeposit = 200_000_000.0,
+            committedLiability = 500_000_000.0
+        )
+        assertEquals(2_900_000_000.0, allowed.projectedCustody, 0.01)
+        assertFalse(allowed.isOverCustodyLimit)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            OutboundLogisticsManager.evaluateDealerCustody(galle, Double.NaN, 0.0, 0.0)
+        }
+    }
+
+    @Test
+    fun iso8601TimestampsGroupIntoConsistentFifoLots() {
+        val serials = listOf(
+            SerialEntity("SN-A", "RLX-126610LN", "IN_STOCK", "K1", "2026-10-15T09:00:00Z", 285_000_000.0, "NCC"),
+            SerialEntity("SN-B", "RLX-126610LN", "IN_STOCK", "K1", "15/10/2026 10:00", 285_000_000.0, "NCC"),
+            SerialEntity("SN-C", "RLX-126610LN", "IN_STOCK", "K2", "2026-10-25T08:00:00+07:00", 295_000_000.0, "NCC")
+        )
+        val picks = OutboundLogisticsManager.generateSmartPickingList(serials, "RLX-SUB-126610LN", 3)
+        assertEquals(3, picks.size)
+        assertEquals(1, picks[0].lotNumber)
+        assertEquals(1, picks[1].lotNumber)
+        assertEquals(2, picks[2].lotNumber)
+        assertEquals(1, OutboundLogisticsManager.inferLotNumber(serials[1], serials))
     }
 }
 

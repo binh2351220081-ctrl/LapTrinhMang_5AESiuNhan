@@ -6,22 +6,50 @@ import android.graphics.drawable.GradientDrawable
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.chronovaultwms.core.database.DealerEntity
 
-class DealerAdapter(private var dealers: List<DealerEntity>, private val onClick: (DealerEntity) -> Unit) : RecyclerView.Adapter<DealerAdapter.Holder>() {
-    fun updateData(items: List<DealerEntity>) { dealers = items; notifyDataSetChanged() }
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder = Holder(outboundRow(parent))
-    override fun getItemCount() = dealers.size
-    override fun onBindViewHolder(holder: Holder, position: Int) {
-        val dealer = dealers[position]
-        holder.title.text = dealer.name
-        holder.detail.text = "${dealer.dealerId} • ${outboundUnitStatus(dealer.status)}\n${dealer.address}\nLiên hệ: ${dealer.representative.ifBlank { "Chưa cập nhật" }} • ${dealer.phone}"
-        holder.itemView.setOnClickListener { onClick(dealer) }
+class DealerAdapter(
+    initialDealers: List<DealerEntity>,
+    private val onClick: (DealerEntity) -> Unit
+) : ListAdapter<DealerEntity, DealerAdapter.Holder>(DIFF_CALLBACK) {
+    init {
+        submitList(initialDealers.toList())
     }
-    class Holder(row: LinearLayout) : RecyclerView.ViewHolder(row) {
+
+    fun updateData(items: List<DealerEntity>) = submitList(items.toList())
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(outboundRow(parent)) { pos ->
+            if (pos != RecyclerView.NO_POSITION) onClick(getItem(pos))
+        }
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val dealer = getItem(position)
+        holder.title.text = dealer.name
+        val rep = dealer.representative.ifBlank { "Chưa cập nhật" }
+        holder.detail.text = "${dealer.dealerId} • ${outboundUnitStatus(dealer.status)}\n${dealer.address}\nLiên hệ: $rep • ${dealer.phone}"
+    }
+
+    class Holder(row: LinearLayout, onTap: (Int) -> Unit) : RecyclerView.ViewHolder(row) {
         val title: TextView = row.getChildAt(0) as TextView
         val detail: TextView = row.getChildAt(1) as TextView
+
+        init {
+            row.setOnClickListener { onTap(bindingAdapterPosition) }
+        }
+    }
+
+    private companion object {
+        val DIFF_CALLBACK = object : DiffUtil.ItemCallback<DealerEntity>() {
+            override fun areItemsTheSame(oldItem: DealerEntity, newItem: DealerEntity) =
+                oldItem.dealerId == newItem.dealerId
+
+            override fun areContentsTheSame(oldItem: DealerEntity, newItem: DealerEntity) =
+                oldItem == newItem
+        }
     }
 }
 

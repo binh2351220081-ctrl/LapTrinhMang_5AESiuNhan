@@ -94,11 +94,13 @@ class ReportContainerFragment : Fragment() {
     private fun exportCurrentReport() {
         val report = currentReport ?: return
         val actorName = SessionManager(requireContext()).getFullName() ?: "Trần Công Tú"
-        val fileName = ReportExportManager.buildCsvFileName(report)
-        val csvBytes = ReportExportManager.buildCsvBytes(report)
         runCatching { ReportExportManager.exportCsv(requireContext(), report) }
-            .onSuccess {
-                Toast.makeText(requireContext(), "Đã xuất báo cáo: $it — Đang gửi tệp qua TCP Socket…", Toast.LENGTH_SHORT).show()
+            .onSuccess { exported ->
+                Toast.makeText(
+                    requireContext(),
+                    "Đã xuất báo cáo: ${exported.displayLocation} — Đang gửi tệp qua TCP Socket…",
+                    Toast.LENGTH_SHORT
+                ).show()
                 WarehouseEventSyncManager.recordAndSync(
                     context = requireContext(),
                     module = WarehouseEventSyncManager.MODULE_TV5,
@@ -106,30 +108,40 @@ class ReportContainerFragment : Fragment() {
                     aggregateId = report.type.name,
                     actorName = actorName,
                     summary = "Xuất & gửi tệp CSV ${report.title}",
-                    extras = mapOf("reportType" to report.type.name, "rowCount" to report.rows.size, "fileName" to fileName)
+                    extras = mapOf(
+                        "reportType" to report.type.name,
+                        "rowCount" to report.rows.size,
+                        "fileName" to exported.fileName
+                    )
                 )
-                WarehouseEventSyncManager.uploadReportFile(
+                WarehouseEventSyncManager.sendFileIfConfigured(
                     context = requireContext(),
-                    module = WarehouseEventSyncManager.MODULE_TV5,
+                    fileName = exported.fileName,
+                    fileBytes = exported.bytes,
                     actorName = actorName,
-                    fileName = fileName,
-                    fileBytes = csvBytes
-                ) { result ->
-                    if (!isAdded) return@uploadReportFile
-                    result.onSuccess { saved ->
-                        Toast.makeText(
-                            requireContext(),
-                            "✅ Server Socket đã nhận file: ${saved.savedName} (${saved.bytesReceived} bytes)",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }.onFailure { err ->
-                        Toast.makeText(
-                            requireContext(),
-                            "⚠️ Đã lưu file trên máy; chưa gửi lên Server Socket (${err.message})",
-                            Toast.LENGTH_LONG
-                        ).show()
+                    module = WarehouseEventSyncManager.MODULE_TV5,
+                    onComplete = { response ->
+                        activity?.runOnUiThread {
+                            if (!isAdded) return@runOnUiThread
+                            val msg = if (response.success) {
+                                "✅ Server Socket đã nhận file: ${exported.fileName} (${exported.bytes.size} bytes)"
+                            } else {
+                                "⚠️ Server Socket từ chối file: ${response.message}"
+                            }
+                            Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    onError = { err ->
+                        activity?.runOnUiThread {
+                            if (!isAdded) return@runOnUiThread
+                            Toast.makeText(
+                                requireContext(),
+                                "⚠️ Đã lưu file trên máy; chưa gửi lên Server Socket (${err.message})",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
-                }
+                )
             }
             .onFailure { Toast.makeText(requireContext(), "Xuất CSV thất bại: ${it.message}", Toast.LENGTH_LONG).show() }
     }

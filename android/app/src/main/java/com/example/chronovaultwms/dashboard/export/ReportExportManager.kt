@@ -6,25 +6,32 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.example.chronovaultwms.dashboard.model.ReportTable
+import java.io.ByteArrayOutputStream
 import java.io.File
 
-object ReportExportManager {
-    fun buildCsvFileName(report: ReportTable): String =
-        "ChronoVault_${report.type.name}_${report.period.from}_${report.period.to}.csv"
+data class ExportedCsvResult(
+    val displayLocation: String,
+    val fileName: String,
+    val bytes: ByteArray
+)
 
+object ReportExportManager {
     fun buildCsvBytes(report: ReportTable): ByteArray {
-        val buffer = java.io.StringWriter()
-        writeCsv(buffer, report)
-        return buffer.toString().toByteArray(Charsets.UTF_8)
+        val buffer = ByteArrayOutputStream()
+        buffer.bufferedWriter(Charsets.UTF_8).use { writer ->
+            writeCsv(writer, report)
+        }
+        return buffer.toByteArray()
     }
 
-    fun exportCsv(context: Context, report: ReportTable): String {
-        val fileName = buildCsvFileName(report)
+    fun exportCsv(context: Context, report: ReportTable): ExportedCsvResult {
+        val fileName = "ChronoVault_${report.type.name}_${report.period.from}_${report.period.to}.csv"
+        val csvBytes = buildCsvBytes(report)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val directory = File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "ChronoVault").apply { mkdirs() }
             val file = File(directory, fileName)
-            file.bufferedWriter(Charsets.UTF_8).use { writeCsv(it, report) }
-            return file.absolutePath
+            file.writeBytes(csvBytes)
+            return ExportedCsvResult(file.absolutePath, fileName, csvBytes)
         }
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -32,11 +39,10 @@ object ReportExportManager {
             put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ChronoVault")
         }
         val uri = requireNotNull(context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
-        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8).use { writer ->
-            requireNotNull(writer)
-            writeCsv(writer, report)
-        }
-        return fileName
+        context.contentResolver.openOutputStream(uri)?.use { stream ->
+            stream.write(csvBytes)
+        } ?: error("Không thể mở luồng ghi tệp xuất báo cáo.")
+        return ExportedCsvResult(fileName, fileName, csvBytes)
     }
 
     private fun writeCsv(writer: java.io.Writer, report: ReportTable) {
@@ -49,5 +55,6 @@ object ReportExportManager {
         writer.appendLine()
         writer.appendLine(escape(report.summary))
     }
+
     private fun escape(value: String) = "\"${value.replace("\"", "\"\"")}\""
 }

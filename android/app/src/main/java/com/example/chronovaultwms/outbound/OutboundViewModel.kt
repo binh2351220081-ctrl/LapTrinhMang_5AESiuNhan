@@ -8,14 +8,21 @@ import androidx.lifecycle.viewModelScope
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
 import com.example.chronovaultwms.core.database.DealerEntity
 import com.example.chronovaultwms.core.database.OutboundOrderEntity
-import kotlinx.coroutines.Dispatchers
+import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collect
+import java.util.logging.Level
+import java.util.logging.Logger
 
 /** The ViewModel owns requests; the Fragment only gathers input and renders results. */
 class OutboundViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = OutboundRepository(ChronoVaultDatabase.getInstance(application))
+    private val logger = Logger.getLogger("OutboundViewModel")
+    private val repository = OutboundRepository(ChronoVaultDatabase.getInstance(application)) {
+        WarehouseEventSyncManager.flushPending(application)
+    }
     private val mutableState = MutableLiveData<OutboundState>()
     private val mutableBusy = MutableLiveData(false)
     private val mutableResult = MutableLiveData<OutboundUiEvent>()
@@ -23,10 +30,37 @@ class OutboundViewModel(application: Application) : AndroidViewModel(application
     val busy: LiveData<Boolean> = mutableBusy
     val results: LiveData<OutboundUiEvent> = mutableResult
     private var nextRequest = 0
+    private var pendingRefresh = false
 
     fun requestId(): Int = ++nextRequest
 
-    fun refresh() = execute(0) { OutboundUiResult() }
+    fun refresh() = execute(0, isRefresh = true) { OutboundUiResult() }
+
+    fun binLock(id: Int, bin: String, locked: Boolean, reason: String, actor: OutboundActor) = execute(id) {
+        repository.setBinLock(bin, locked, reason, actor)
+        OutboundUiResult(message = "Đã ${if (locked) "khóa" else "mở"} xuất ô $bin.")
+    }
+
+    fun refundReturn(id: Int, dealerId: String, code: String, amount: Double, method: String, reference: String, actor: OutboundActor) = execute(id) {
+        val receipt = repository.refundReturn(dealerId, code, amount, method, reference, actor)
+        OutboundUiResult(message = "Đã ghi chứng từ hoàn tiền $receipt.", history = repository.dealerHistory(dealerId))
+    }
+
+    suspend fun watchChanges() = repository.observeChanges().collect { refresh() }
+
+    fun saveDealerTerms(id: Int, dealerId: String, terms: OutboundTradeTerms, actor: OutboundActor) = execute(id) {
+        repository.saveDealerTerms(dealerId, terms, actor)
+        OutboundUiResult(message = "Đã lưu điều khoản hợp đồng. Lệnh đã lập giữ điều khoản đã chốt.")
+    }
+
+    fun saveOrderTerms(id: Int, code: String, terms: OutboundTradeTerms, actor: OutboundActor) = execute(id) {
+        repository.saveOrderTerms(code, terms, actor)
+        OutboundUiResult(message = "Đã lưu điều khoản và logistics của lệnh.")
+    }
+
+    fun history(id: Int, dealerId: String) = execute(id, reload = false) {
+        OutboundUiResult(history = repository.dealerHistory(dealerId))
+    }
 
     fun saveDealer(id: Int, dealer: DealerEntity, actor: OutboundActor) = execute(id) {
         repository.saveDealer(dealer, actor)
@@ -50,7 +84,8 @@ class OutboundViewModel(application: Application) : AndroidViewModel(application
 
     fun openPicking(id: Int, order: OutboundOrderEntity, actor: OutboundActor) = execute(id) {
         repository.startPacking(order.orderCode, actor)
-        OutboundUiResult(order = order, picking = repository.pickingList(order.orderCode), scannedSerials = repository.scannedSerials(order.orderCode))
+        val updatedOrder = if (order.status == "RESERVED") order.copy(status = "PACKING") else order
+        OutboundUiResult(order = updatedOrder, picking = repository.pickingList(order.orderCode), scannedSerials = repository.scannedSerials(order.orderCode))
     }
 
     fun recordScan(id: Int, code: String, input: String, actor: OutboundActor) = execute(id, reload = false) {
@@ -81,20 +116,85 @@ class OutboundViewModel(application: Application) : AndroidViewModel(application
         OutboundUiResult(message = "Đã lập phiếu thu $receiptId và giải phóng hạn mức cho đại lý.")
     }
 
-    private fun execute(id: Int, reload: Boolean = true, operation: suspend () -> OutboundUiResult) {
-        if (mutableBusy.value == true) return
+    fun receiptDraft(id: Int, dealerId: String, amount: Double, method: String, reference: String, note: String, actor: OutboundActor) = execute(id) {
+        val code = repository.createReceiptDraft(dealerId, amount, method, reference, note, actor)
+        OutboundUiResult(message = "Đã lưu phiếu thu nháp $code; chưa ghi tiền hoặc giảm nợ.")
+    }
+
+    fun approveReceipt(id: Int, code: String, dealerId: String, actor: OutboundActor) = execute(id) {
+        val receipt = repository.approveReceiptDraft(code, actor)
+        OutboundUiResult(message = "Đã duyệt và ghi sổ $receipt.", history = repository.dealerHistory(dealerId))
+    }
+
+    fun rejectReceipt(id: Int, code: String, dealerId: String, reason: String, actor: OutboundActor) = execute(id) {
+        repository.rejectReceiptDraft(code, reason, actor)
+        OutboundUiResult(message = "Đã từ chối phiếu thu nháp.", history = repository.dealerHistory(dealerId))
+    }
+
+    fun deposit(id: Int, code: String, amount: Double, refund: Boolean, method: String, reference: String, actor: OutboundActor) = execute(id) {
+        val receipt = repository.recordDeposit(code, amount, refund, method, reference, actor)
+        OutboundUiResult(message = "Đã ghi chứng từ cọc $receipt.")
+    }
+
+    fun billingReview(id: Int, code: String) = execute(id, reload = false) {
+        OutboundUiResult(billingReview = repository.billingReconciliation(code))
+    }
+
+    fun reconcile(id: Int, code: String, prices: Map<String, Double>, credits: Map<String, Double>, actor: OutboundActor) = execute(id) {
+        repository.reconcileBilling(code, prices, credits, actor)
+        OutboundUiResult(message = "Đã đối soát và chốt giá gốc $code.")
+    }
+
+    private fun execute(
+        id: Int,
+        reload: Boolean = true,
+        isRefresh: Boolean = false,
+        operation: suspend () -> OutboundUiResult
+    ) {
+        if (mutableBusy.value == true) {
+            if (isRefresh) {
+                pendingRefresh = true
+            } else if (id != 0) {
+                mutableResult.value = OutboundUiEvent(id, error = "Đang xử lý tác vụ trước, vui lòng thử lại sau giây lát.")
+            }
+            return
+        }
         mutableBusy.value = true
         viewModelScope.launch {
+            var postReloadError: String? = null
             try {
-                val result = withContext(Dispatchers.IO) { operation() }
-                if (reload) mutableState.value = withContext(Dispatchers.IO) { repository.loadState() }
-                if (id != 0 || result.message != null) mutableResult.value = OutboundUiEvent(id, result)
+                val (result, loaded) = withContext(Dispatchers.IO) {
+                    val opResult = operation()
+                    val refreshed = if (reload) {
+                        runCatching { repository.loadState() }
+                            .onFailure { err ->
+                                if (err is CancellationException) throw err
+                                logger.log(Level.WARNING, "Failed to reload outbound state after operation", err)
+                                postReloadError = err.message?.takeIf { it.isNotBlank() }
+                                    ?: "Đã lưu thay đổi nhưng chưa thể làm mới danh sách."
+                            }.getOrNull()
+                    } else null
+                    opResult to refreshed
+                }
+                loaded?.let { nonNullState -> mutableState.value = nonNullState }
+                val finalResult = if (postReloadError != null) result.copy(warning = postReloadError) else result
+                if (id != 0 || finalResult.message != null) {
+                    mutableResult.value = OutboundUiEvent(id, finalResult)
+                } else if (postReloadError != null) {
+                    mutableResult.value = OutboundUiEvent(id, error = postReloadError)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableResult.value = OutboundUiEvent(id, error = error.message ?: "Không thể xử lý yêu cầu. Vui lòng thử lại.")
+                logger.log(Level.WARNING, "Outbound operation failed", error)
+                val msg = error.message?.takeIf { it.isNotBlank() } ?: "Không thể xử lý yêu cầu. Vui lòng thử lại."
+                mutableResult.value = OutboundUiEvent(id, error = msg)
             } finally {
                 mutableBusy.value = false
+                if (pendingRefresh) {
+                    pendingRefresh = false
+                    refresh()
+                }
             }
         }
     }
@@ -102,10 +202,13 @@ class OutboundViewModel(application: Application) : AndroidViewModel(application
 
 data class OutboundUiResult(
     val message: String? = null,
+    val warning: String? = null,
     val order: OutboundOrderEntity? = null,
     val picking: List<OutboundPick>? = null,
     val scannedSerials: List<String>? = null,
-    val document: OutboundDocument? = null
+    val document: OutboundDocument? = null,
+    val billingReview: OutboundBillingReview? = null,
+    val history: OutboundDealerHistory? = null
 )
 
 class OutboundUiEvent(val requestId: Int, val result: OutboundUiResult? = null, val error: String? = null) {

@@ -115,7 +115,8 @@ Toàn bộ hồ sơ phân tích thiết kế chính thức của đề tài đư
 
 ### 1. Cấu trúc thư mục Code Android (`android/app/src/main/java/com/example/chronovaultwms/`)
 Mỗi thành viên chỉ viết code trong đúng thư mục phân hệ của mình:
-- `core/`: **Dùng chung** (Chứa `ChronoVaultDatabase`, Entity, DAO, `RetrofitClient`, `SessionManager`, `SystemEnums`).
+- `core/`: **Dùng chung** (Chứa `ChronoVaultDatabase`, Entity, DAO, `ChronoVaultSocketClient`, `WarehouseEventSyncManager`, `SessionManager`, `SystemEnums`).
+- `server/chronovault_socket_server.py`: **Standalone TCP Socket Server** thuần `AF_INET`/`SOCK_STREAM` (giao thức đóng khung nhị phân CVLT, hỗ trợ GUI Tkinter & CLI, không dùng HTTP/HTTPS/API).
 - `product/`: **TV1 (Phan Bá Hải Bình)** - Quản lý Danh mục Hàng hóa & Quản trị Hệ thống.
 - `inbound/`: **TV2 (Nguyễn Đắc Quân)** - Quản lý Đối tác NCC & Nhập kho.
 - `outbound/`: **TV3 (Tô Đức Thảo)** - Quản lý Đại lý B2B & Xuất hàng B2B.

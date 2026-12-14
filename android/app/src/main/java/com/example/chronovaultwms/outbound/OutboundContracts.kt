@@ -5,6 +5,7 @@ import com.example.chronovaultwms.core.database.OutboundLineEntity
 import com.example.chronovaultwms.core.database.OutboundOrderEntity
 import com.example.chronovaultwms.core.database.ProductEntity
 import com.example.chronovaultwms.core.database.SerialEntity
+import java.util.Locale
 
 data class OutboundActor(val name: String, val role: String)
 
@@ -14,7 +15,12 @@ data class OutboundState(
     val dealers: List<DealerEntity>,
     val products: List<ProductEntity>,
     val orders: List<OutboundOrderEntity>,
-    val serials: List<SerialEntity>
+    val serials: List<SerialEntity>,
+    val dealerTerms: Map<String, OutboundTradeTerms> = emptyMap(),
+    val orderTerms: Map<String, OutboundTradeTerms> = emptyMap(),
+    val debts: List<OutboundDebtStatus> = emptyList(),
+    val approvalIssues: Map<String, String> = emptyMap(),
+    val lockedBins: Map<String, String> = emptyMap()
 )
 
 data class OutboundPick(
@@ -40,16 +46,37 @@ data class OutboundDocument(
     val trackingNumber: String,
     val note: String,
     val serials: List<OutboundPick>,
-    val lines: List<OutboundLineEntity>
+    val lines: List<OutboundLineEntity>,
+    val terms: OutboundTradeTerms = OutboundTradeTerms(),
+    val totalAmount: Double = 0.0,
+    val depositAmount: Double = 0.0,
+    val dueDate: String = "Chưa ghi nhận"
 )
 
 /** Pure invariants also used by unit tests; no Android/session fallback grants mutation access. */
 object WarehouseOutboundRules {
+    fun canPrint(actor: OutboundActor) = actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER")
+    fun requirePrinter(actor: OutboundActor) { require(canPrint(actor)) { "Chỉ Nhân viên kho/Thủ kho được in phiếu; tài khoản này chỉ được xem." } }
+    fun requireReceiptDraftCreator(actor: OutboundActor) {
+        require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "ACCOUNTANT", "STORE_OWNER")) { "Bạn không có quyền lập phiếu thu nháp." }
+    }
+    fun requireDealerEditor(actor: OutboundActor) {
+        require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "ACCOUNTANT", "STORE_OWNER")) { "Chỉ Nhân viên kho, Kế toán hoặc Chủ kho được sửa hồ sơ đại lý." }
+    }
+    fun requireDraftCreator(actor: OutboundActor) {
+        require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "STORE_OWNER")) { "Chỉ Nhân viên kho hoặc Chủ kho được lập lệnh xuất." }
+    }
+    fun requireOrderEditor(actor: OutboundActor) {
+        require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "ACCOUNTANT", "STORE_OWNER")) { "Bạn không có quyền sửa lệnh xuất." }
+    }
     fun requireOperator(actor: OutboundActor) {
         require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "STORE_OWNER")) { "Bạn không có quyền tác nghiệp xuất kho." }
     }
     fun requireManager(actor: OutboundActor) {
         require(actor.name.isNotBlank() && actor.role in setOf("WAREHOUSE_MANAGER", "STORE_OWNER")) { "Thao tác cần Thủ kho hoặc Chủ kho xác nhận." }
+    }
+    fun requireFinanceApprover(actor: OutboundActor) {
+        require(actor.name.isNotBlank() && actor.role in setOf("ACCOUNTANT", "STORE_OWNER")) { "Thao tác tài chính cần Kế toán hoặc Chủ kho xác nhận." }
     }
     fun convertQuantity(quantity: Int, isBox: Boolean, conversionRate: Int): Int {
         require(quantity > 0 && conversionRate > 0) { "Số lượng và hệ số quy đổi phải lớn hơn 0." }
@@ -58,7 +85,9 @@ object WarehouseOutboundRules {
     }
     fun requireExactScanSet(required: List<String>, scanned: List<String>) {
         require(required.isNotEmpty()) { "Picking List chưa có dữ liệu." }
-        require(scanned.distinct().size == scanned.size) { "Danh sách quét chứa Serial trùng lặp." }
-        require(scanned.size == required.size && scanned.toSet() == required.toSet()) { "Phải quét đúng và đủ 100% Serial trong Picking List." }
+        val normalizedRequired = required.map { it.trim().uppercase(Locale.ROOT) }
+        val normalizedScanned = scanned.map { it.trim().uppercase(Locale.ROOT) }
+        require(normalizedScanned.distinct().size == normalizedScanned.size) { "Danh sách quét chứa Serial trùng lặp." }
+        require(normalizedScanned.size == normalizedRequired.size && normalizedScanned.toSet() == normalizedRequired.toSet()) { "Phải quét đúng và đủ 100% Serial trong Picking List." }
     }
 }

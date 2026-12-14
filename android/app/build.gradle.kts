@@ -57,8 +57,8 @@ dependencies {
         // Sử dụng KSP chuẩn cho Room Database trong Android hiện đại:
         ksp("androidx.room:room-compiler:$roomVersion")
 
-        // --- 3. ĐÓNG GÓI DỮ LIỆU GÓI TIN TCP SOCKET (Thuần java.net.Socket, không dùng HTTP/Retrofit/OkHttp) ---
-        implementation("com.google.code.gson:gson:2.8.5")
+        // --- 3. PURE TCP SOCKET CLIENT & GSON SERIALIZER (Thuần java.net.Socket, không dùng HTTP/Retrofit/OkHttp) ---
+        implementation("com.google.code.gson:gson:2.10.1")
 
         // --- 4. COROUTINES & LIFECYCLE (Xử lý đa luồng & MVVM ViewModel) ---
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")

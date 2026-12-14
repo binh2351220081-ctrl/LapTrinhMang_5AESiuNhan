@@ -1,50 +1,111 @@
 package com.example.chronovaultwms.core.network
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
 import com.example.chronovaultwms.core.database.OutboundSyncEventEntity
+import com.example.chronovaultwms.core.database.OutboundWorkflowDao
 import com.example.chronovaultwms.outbound.OutboundNetworkClient
 import com.example.chronovaultwms.outbound.OutboundSyncConfig
 import com.example.chronovaultwms.outbound.OutboundSyncQueue
-import com.example.chronovaultwms.outbound.OutboundSyncSettings
 import com.google.gson.Gson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Level
+import java.util.logging.Logger
 
 /**
- * Trung tâm ghi nhận & truyền gói tin (Chuỗi & Tệp) qua TCP Socket thuần cho cả 5 phân hệ (TV1 -> TV5).
- * Không sử dụng HTTP, HTTPS hay REST API.
+ * Trung tâm ghi nhận & đồng bộ sự kiện dùng chung cho cả 5 phân hệ (TV1 -> TV5) qua TCP Socket thuần.
+ * Nguyên lý Offline-First + Standalone Client-Server:
+ *  1. Mọi thao tác nghiệp vụ được lưu bền vững vào bảng `outbound_sync_events` trong Room SQLite.
+ *  2. Nếu máy đã cấu hình IP, Port Socket & Token (trong hộp thoại "Đồng bộ Socket"), sự kiện tự động
+ *     được đóng gói và đẩy lên Socket Server ở luồng nền (Dispatchers.IO).
+ *  3. Nếu mất mạng / Server tắt, sự kiện vẫn giữ an toàn trong hàng đợi và tự đẩy bù khi kết nối lại.
  */
 object WarehouseEventSyncManager {
+    const val PREFS_NAME = "outbound_sync"
+    private const val ENCRYPTED_PREFS_NAME = "outbound_sync_secure"
+    const val KEY_HOST = "socket_host"
+    const val KEY_PORT = "socket_port"
+    const val KEY_TOKEN = "token"
+
     const val MODULE_TV1 = "TV1_PRODUCT"
     const val MODULE_TV2 = "TV2_INBOUND"
     const val MODULE_TV3 = "TV3_OUTBOUND"
     const val MODULE_TV4 = "TV4_INVENTORY"
     const val MODULE_TV5 = "TV5_DASHBOARD"
 
+    private val logger = Logger.getLogger("WarehouseEventSyncManager")
     private val gson = Gson()
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val flushQueued = AtomicBoolean(false)
+    @Volatile private var activeFlushJob: Job? = null
+    @Volatile private var cachedSecurePrefs: SharedPreferences? = null
 
-    private fun readSocketConfig(context: Context): OutboundSyncConfig? {
-        val prefs = context.getSharedPreferences(OutboundSyncSettings.PREF_NAME, Context.MODE_PRIVATE)
-        val addr = prefs.getString(
-            OutboundSyncSettings.KEY_SOCKET_ADDR,
-            "${ChronoVaultSocketClient.DEFAULT_HOST}:${ChronoVaultSocketClient.DEFAULT_PORT}"
-        )?.trim().orEmpty()
-        val token = prefs.getString(
-            OutboundSyncSettings.KEY_SOCKET_TOKEN,
-            "chronovault-demo-2026"
-        )?.trim().orEmpty()
-        if (addr.isEmpty() || token.isEmpty()) return null
-        return OutboundSyncConfig(addr, token)
+    private fun getSecurePrefsOrNull(context: Context): SharedPreferences? {
+        cachedSecurePrefs?.let { return it }
+        val appContext = context.applicationContext
+        val secure = runCatching {
+            val masterKey = MasterKey.Builder(appContext)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                appContext,
+                ENCRYPTED_PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }.onFailure { err ->
+            logger.log(Level.WARNING, "EncryptedSharedPreferences unavailable; token storage disabled until Keystore recovers.", err)
+        }.getOrNull() ?: return null
+
+        val legacy = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val legacyHost = legacy.getString(KEY_HOST, null)?.trim()
+        val legacyToken = legacy.getString(KEY_TOKEN, null)?.trim()
+        if (!legacyHost.isNullOrEmpty() || !legacyToken.isNullOrEmpty()) {
+            val editor = secure.edit()
+            if (!legacyHost.isNullOrEmpty()) editor.putString(KEY_HOST, legacyHost)
+            editor.putInt(KEY_PORT, legacy.getInt(KEY_PORT, ChronoVaultSocketClient.DEFAULT_PORT))
+            if (!legacyToken.isNullOrEmpty()) editor.putString(KEY_TOKEN, legacyToken)
+            if (editor.commit()) {
+                legacy.edit().clear().commit()
+            }
+        }
+        cachedSecurePrefs = secure
+        return secure
     }
 
-    /** Ghi nhận gói tin chuỗi vào hàng đợi SQLite Room và tự động gửi qua TCP Socket. */
+    fun loadConfig(context: Context): OutboundSyncConfig? {
+        val prefs = getSecurePrefsOrNull(context) ?: return null
+        val host = prefs.getString(KEY_HOST, "")?.trim().orEmpty()
+        val port = prefs.getInt(KEY_PORT, ChronoVaultSocketClient.DEFAULT_PORT)
+        val token = prefs.getString(KEY_TOKEN, "")?.trim().orEmpty()
+        if (host.isEmpty() || token.isEmpty()) return null
+        return OutboundSyncConfig(host = host, port = port, token = token)
+    }
+
+    fun saveConfig(context: Context, host: String, port: Int, token: String) {
+        val prefs = getSecurePrefsOrNull(context)
+            ?: throw IllegalStateException("Không thể khởi tạo kho lưu trữ mã hóa Android Keystore cho Token Socket.")
+        check(
+            prefs.edit()
+                .putString(KEY_HOST, host.trim())
+                .putInt(KEY_PORT, port)
+                .putString(KEY_TOKEN, token.trim())
+                .commit()
+        ) { "Không thể lưu cấu hình Socket xuống bộ nhớ an toàn." }
+    }
+
     fun recordAndSync(
         context: Context,
         module: String,
@@ -70,70 +131,116 @@ object WarehouseEventSyncManager {
         )
 
         syncScope.launch {
-            runCatching {
-                val db = ChronoVaultDatabase.getInstance(appContext)
-                val dao = db.outboundWorkflowDao()
+            try {
+                val dao = ChronoVaultDatabase.getInstance(appContext).outboundWorkflowDao()
                 dao.insertSyncEvent(event)
-
-                val cfg = readSocketConfig(appContext) ?: return@runCatching
-                val queue = object : OutboundSyncQueue {
-                    override suspend fun pending() = dao.pendingEvents()
-                    override suspend fun acknowledge(eventId: String, timestamp: String) =
-                        dao.markSynced(eventId, timestamp)
-                    override suspend fun fail(eventId: String, message: String) =
-                        dao.markFailed(eventId, message)
-                    override suspend fun count() = dao.pendingCount()
-                }
-                OutboundNetworkClient.syncPending(queue, cfg)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.log(Level.WARNING, "Failed to persist sync event $eventType/$aggregateId", e)
+                return@launch
             }
+            flushPending(appContext)
         }
     }
 
-    /** Đẩy ngay toàn bộ hàng đợi sự kiện đang chờ (TV3 hoặc các phân hệ khác) qua TCP Socket. */
+    /** Đẩy ngay các sự kiện đang chờ trong Room (outbound_sync_events) qua TCP Socket (gộp an toàn không mất wakeup). */
     fun flushPending(context: Context) {
         val appContext = context.applicationContext
-        syncScope.launch {
-            runCatching {
-                val cfg = readSocketConfig(appContext) ?: return@runCatching
-                val dao = ChronoVaultDatabase.getInstance(appContext).outboundWorkflowDao()
-                val queue = object : OutboundSyncQueue {
-                    override suspend fun pending() = dao.pendingEvents()
-                    override suspend fun acknowledge(eventId: String, timestamp: String) =
-                        dao.markSynced(eventId, timestamp)
-                    override suspend fun fail(eventId: String, message: String) =
-                        dao.markFailed(eventId, message)
-                    override suspend fun count() = dao.pendingCount()
+        synchronized(this) {
+            flushQueued.set(true)
+            if (activeFlushJob?.isActive == true) return
+            lateinit var launched: Job
+            launched = syncScope.launch {
+                try {
+                    while (true) {
+                        val shouldRun = synchronized(this@WarehouseEventSyncManager) {
+                            if (!flushQueued.getAndSet(false)) {
+                                activeFlushJob = null
+                                false
+                            } else {
+                                true
+                            }
+                        }
+                        if (!shouldRun) break
+                        val config = loadConfig(appContext)
+                        if (config == null) {
+                            logger.info("Bỏ qua tự động đồng bộ Socket: chưa cấu hình IP/Token máy chủ.")
+                            continue
+                        }
+                        try {
+                            val dao = ChronoVaultDatabase.getInstance(appContext).outboundWorkflowDao()
+                            val report = OutboundNetworkClient.syncPending(createQueue(dao), config)
+                            if (!report.error.isNullOrBlank()) {
+                                logger.warning("Đồng bộ nền TCP Socket tạm dừng (đã gửi ${report.sent}, còn ${report.pending}): ${report.error}")
+                            } else if (report.pending > 0 && report.sent == 0) {
+                                logger.warning("Có ${report.pending} sự kiện đang nằm hàng đợi cách ly lỗi chưa thể tự đẩy qua TCP Socket.")
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logger.log(Level.WARNING, "Unexpected error during background socket sync", e)
+                        }
+                    }
+                } finally {
+                    synchronized(this@WarehouseEventSyncManager) {
+                        if (activeFlushJob === launched) {
+                            activeFlushJob = null
+                        }
+                    }
                 }
-                OutboundNetworkClient.syncPending(queue, cfg)
             }
+            activeFlushJob = launched
         }
     }
 
-    /** Truyền trực tiếp tệp báo cáo nhị phân (CSV) qua TCP Socket (UPLOAD_FILE) lên Server. */
-    fun uploadReportFile(
+    fun createQueue(dao: OutboundWorkflowDao): OutboundSyncQueue = object : OutboundSyncQueue {
+        override suspend fun pending() = dao.retryablePendingEvents()
+        override suspend fun acknowledge(eventId: String, timestamp: String) =
+            dao.markSynced(eventId, timestamp)
+        override suspend fun fail(eventId: String, message: String) =
+            dao.markFailed(eventId, message)
+        override suspend fun quarantine(eventId: String, message: String) =
+            dao.markDeadLetter(eventId, message)
+        override suspend fun count() = dao.pendingCount()
+    }
+
+    fun sendFileIfConfigured(
         context: Context,
-        module: String,
-        actorName: String,
         fileName: String,
         fileBytes: ByteArray,
-        onResult: ((Result<SocketFileResult>) -> Unit)? = null
+        actorName: String,
+        module: String,
+        onComplete: ((SocketServerResponse) -> Unit)? = null,
+        onError: ((Throwable) -> Unit)? = null
     ) {
         val appContext = context.applicationContext
         syncScope.launch {
-            val outcome = runCatching {
-                val cfg = readSocketConfig(appContext)
-                    ?: throw IllegalStateException("Chưa cấu hình IP:Port Socket Server.")
-                ChronoVaultSocketClient.uploadFile(
-                    rawAddress = cfg.serverAddress,
-                    rawToken = cfg.token,
-                    module = module,
-                    actorName = actorName,
-                    fileName = fileName,
-                    fileBytes = fileBytes
-                )
+            val config = loadConfig(appContext)
+            if (config == null) {
+                logger.warning("Bỏ qua gửi file '$fileName' qua Socket: chưa cấu hình kết nối Server.")
+                onError?.invoke(IllegalStateException("Chưa cấu hình kết nối TCP Socket Server."))
+                return@launch
             }
-            onResult?.let { callback ->
-                withContext(Dispatchers.Main) { callback(outcome) }
+            try {
+                val response = ChronoVaultSocketClient.sendFilePacket(
+                    host = config.host,
+                    port = config.port,
+                    token = config.token,
+                    fileName = fileName,
+                    fileBytes = fileBytes,
+                    actorName = actorName,
+                    module = module
+                )
+                if (!response.success) {
+                    logger.warning("Server từ chối file '$fileName': ${response.message}")
+                }
+                onComplete?.invoke(response)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.log(Level.WARNING, "Failed to send file '$fileName' over TCP socket", e)
+                onError?.invoke(e)
             }
         }
     }

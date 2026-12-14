@@ -1,200 +1,290 @@
 package com.example.chronovaultwms.core.network
 
-import com.example.chronovaultwms.core.database.OutboundSyncEventEntity
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.google.gson.Gson
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.security.MessageDigest
+import java.util.logging.Logger
 
 data class SocketEndpoint(val host: String, val port: Int)
 
-data class SocketAckResult(
-    val eventId: String,
-    val sequence: Long,
-    val status: String
-)
-
-data class SocketFileResult(
-    val savedName: String,
-    val bytesReceived: Long,
-    val sha256Prefix: String
+data class SocketServerResponse(
+    val success: Boolean,
+    val packetType: String,
+    val message: String,
+    val serverIp: String = "",
+    val serverPort: Int = 0,
+    val clientEndpoint: String = "",
+    val sequence: Long? = null,
+    val duplicate: Boolean = false,
+    val eventId: String? = null,
+    val data: JsonObject? = null
 )
 
 /**
- * Pure TCP Socket Client sử dụng java.net.Socket (AF_INET / SOCK_STREAM).
- * Tuyệt đối KHÔNG sử dụng HTTP, HTTPS, Retrofit, OkHttp hay REST API.
+ * Pure TCP Socket Client sử dụng giao thức đóng khung nhị phân CVLT (ChronoVault Socket Protocol v1).
+ * Tuyệt đối không sử dụng HTTP, HTTPS, REST API hay thư viện web.
  *
- * Giao thức đóng khung nhị phân:
- *   [4-byte Big-Endian Length][UTF-8 Command Frame]
- *   (+ raw binary bytes ngay sau khung lệnh khi gửi tệp UPLOAD_FILE)
+ * Cấu trúc 1 gói tin trên luồng TCP:
+ *   [4 bytes MAGIC "CVLT"] [1 byte Type] [4 bytes HeaderLen (BE)] [8 bytes PayloadLen (BE)]
+ *   [HeaderLen bytes UTF-8 JSON] [PayloadLen bytes dữ liệu nhị phân (file)]
  */
 object ChronoVaultSocketClient {
-    const val DEFAULT_HOST = "10.0.2.2"
     const val DEFAULT_PORT = 9090
-    private const val CONNECT_TIMEOUT_MS = 5_000
-    private const val READ_TIMEOUT_MS = 10_000
-    private const val MAX_RESPONSE_BYTES = 1_048_576
+    val MAGIC = byteArrayOf('C'.code.toByte(), 'V'.code.toByte(), 'L'.code.toByte(), 'T'.code.toByte())
 
-    fun parseEndpoint(rawAddress: String?): SocketEndpoint {
-        val trimmed = rawAddress?.trim().orEmpty()
-        require(trimmed.isNotEmpty()) { "Vui lòng nhập địa chỉ IP:Port của Socket Server (VD: 10.0.2.2:9090)." }
-        require(!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
-            "Hệ thống dùng TCP Socket thuần (IP:Port), không sử dụng giao thức HTTP/HTTPS."
+    const val PKT_PING: Byte = 0x01
+    const val PKT_STRING_EVENT: Byte = 0x02
+    const val PKT_STRING_COMMAND: Byte = 0x03
+    const val PKT_FILE_UPLOAD: Byte = 0x04
+    const val PKT_RESPONSE: Byte = 0x10
+
+    private const val MAX_HEADER_BYTES = 16 * 1024 * 1024
+    private const val MAX_CLIENT_RESPONSE_HEADER_BYTES = 1 * 1024 * 1024
+    private const val MAX_PAYLOAD_BYTES = 50L * 1024L * 1024L
+    private val logger = Logger.getLogger("ChronoVaultSocketClient")
+    private val gson = Gson()
+
+    fun parseEndpoint(rawHost: String, rawPort: Int? = null): SocketEndpoint {
+        val trimmed = rawHost.trim()
+        require(trimmed.isNotEmpty()) { "Vui lòng nhập địa chỉ IP máy chủ." }
+        require(!trimmed.contains("://")) {
+            "Không dùng http:// hoặc https://. Chỉ nhập địa chỉ IP máy chủ (ví dụ: 10.0.2.2 hoặc 192.168.1.10)."
         }
-        val colonIndex = trimmed.lastIndexOf(':')
-        val host: String
-        val port: Int
-        if (colonIndex > 0) {
-            host = trimmed.substring(0, colonIndex).trim()
-            port = trimmed.substring(colonIndex + 1).trim().toIntOrNull()
-                ?: throw IllegalArgumentException("Cổng Socket không hợp lệ. Ví dụ đúng: 10.0.2.2:9090")
+        require('/' !in trimmed && '?' !in trimmed && '#' !in trimmed) {
+            "Địa chỉ IP Socket không được chứa đường dẫn URL."
+        }
+
+        val (host, parsedPort) = if (rawPort != null) {
+            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                trimmed.substring(1, trimmed.length - 1).trim() to rawPort
+            } else {
+                require(':' !in trimmed) {
+                    "Vui lòng chỉ nhập IP/tên máy chủ ở ô Host (cổng được cấu hình ở ô Cổng Socket)."
+                }
+                trimmed to rawPort
+            }
+        } else if (trimmed.startsWith("[")) {
+            val endBracket = trimmed.indexOf(']')
+            require(endBracket > 1) { "Địa chỉ IPv6 không hợp lệ." }
+            val h = trimmed.substring(1, endBracket).trim()
+            val rest = trimmed.substring(endBracket + 1).trim()
+            val p = when {
+                rest.isEmpty() -> DEFAULT_PORT
+                rest.startsWith(":") -> rest.substring(1).toIntOrNull()
+                    ?: throw IllegalArgumentException("Cổng Socket không hợp lệ.")
+                else -> throw IllegalArgumentException("Địa chỉ IP Socket không hợp lệ.")
+            }
+            h to p
+        } else if (trimmed.count { it == ':' } == 1) {
+            val idx = trimmed.lastIndexOf(':')
+            val h = trimmed.substring(0, idx).trim()
+            val p = trimmed.substring(idx + 1).trim().toIntOrNull()
+                ?: throw IllegalArgumentException("Cổng Socket không hợp lệ.")
+            h to p
+        } else if (':' in trimmed) {
+            trimmed to DEFAULT_PORT
         } else {
-            host = trimmed
-            port = DEFAULT_PORT
+            trimmed to DEFAULT_PORT
         }
-        require(host.isNotEmpty() && !host.contains('/') && !host.contains(' ')) {
-            "Địa chỉ IP / Hostname không hợp lệ."
+
+        require(host.isNotEmpty() && '\n' !in host && '\r' !in host) {
+            "Địa chỉ IP máy chủ không hợp lệ."
         }
-        require(port in 1..65535) { "Cổng Socket phải nằm trong khoảng 1..65535." }
-        return SocketEndpoint(host, port)
-    }
-
-    fun validateToken(rawToken: String?): String {
-        val value = rawToken?.trim().orEmpty()
-        require(value.isNotEmpty()) { "Chưa nhập mã xác thực Socket (Token)." }
-        require('|' !in value && '\n' !in value && '\r' !in value) {
-            "Mã xác thực Socket chứa ký tự không hợp lệ."
+        require(parsedPort in 1..65535) {
+            "Cổng Socket phải nằm trong khoảng 1..65535."
         }
-        return value
+        return SocketEndpoint(host, parsedPort)
     }
 
-    private fun writeFrame(out: DataOutputStream, text: String) {
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        out.writeInt(bytes.size)
-        out.write(bytes)
-        out.flush()
-    }
-
-    private fun readFrame(input: DataInputStream): String {
-        val length = input.readInt()
-        check(length in 1..MAX_RESPONSE_BYTES) { "Gói tin phản hồi từ Server có kích thước bất thường ($length bytes)." }
-        val buf = ByteArray(length)
-        input.readFully(buf)
-        return String(buf, Charsets.UTF_8)
-    }
-
-    private fun <T> withSocket(endpoint: SocketEndpoint, block: (DataOutputStream, DataInputStream) -> T): T {
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
-            socket.soTimeout = READ_TIMEOUT_MS
-            val out = DataOutputStream(socket.getOutputStream())
-            val input = DataInputStream(socket.getInputStream())
-            return block(out, input)
+    fun normalizeToken(rawToken: String?): String {
+        val token = rawToken?.trim().orEmpty()
+        require(token.isNotEmpty() && '\n' !in token && '\r' !in token) {
+            "Chưa cấu hình mã xác thực Socket hợp lệ."
         }
+        return token
     }
 
-    suspend fun ping(rawAddress: String, rawToken: String): String = withContext(Dispatchers.IO) {
-        val endpoint = parseEndpoint(rawAddress)
-        val token = validateToken(rawToken)
-        withSocket(endpoint) { out, input ->
-            writeFrame(out, "PING|$token")
-            val reply = readFrame(input)
-            val parts = reply.split("|")
-            if (parts.firstOrNull() != "OK") {
-                throw IllegalStateException(parts.getOrNull(2) ?: "Socket Server từ chối kết nối ($reply).")
-            }
-            val serverAddr = parts.getOrNull(2).orEmpty()
-            val eventsInfo = parts.getOrNull(3).orEmpty()
-            val filesInfo = parts.getOrNull(4).orEmpty()
-            "Kết nối TCP Socket thành công!\nServer Socket: $serverAddr ($eventsInfo, $filesInfo)"
-        }
-    }
-
-    suspend fun getStats(rawAddress: String, rawToken: String): String = withContext(Dispatchers.IO) {
-        val endpoint = parseEndpoint(rawAddress)
-        val token = validateToken(rawToken)
-        withSocket(endpoint) { out, input ->
-            writeFrame(out, "GET_STATS|$token")
-            val reply = readFrame(input)
-            val parts = reply.split("|", limit = 5)
-            if (parts.firstOrNull() != "OK") {
-                throw IllegalStateException(parts.getOrNull(2) ?: "Không lấy được thống kê Server ($reply).")
-            }
-            "Tổng sự kiện: ${parts.getOrNull(2) ?: "0"} • Tệp đã nhận: ${parts.getOrNull(3) ?: "0"}\n${parts.getOrNull(4).orEmpty()}"
-        }
-    }
-
-    suspend fun sendSyncEvent(
-        rawAddress: String,
-        rawToken: String,
-        module: String,
-        event: OutboundSyncEventEntity
-    ): SocketAckResult = withContext(Dispatchers.IO) {
-        val endpoint = parseEndpoint(rawAddress)
-        val token = validateToken(rawToken)
-        val cleanPayload = event.payloadJson.replace("\r", " ").replace("\n", " ")
-        val frame = listOf(
-            "SYNC_EVENT",
-            token,
-            event.eventId.replace("|", "_"),
-            module.replace("|", "_"),
-            event.eventType.replace("|", "_"),
-            event.aggregateId.replace("|", "_"),
-            event.createdAt.replace("|", "_"),
-            cleanPayload
-        ).joinToString("|")
-
-        withSocket(endpoint) { out, input ->
-            writeFrame(out, frame)
-            val reply = readFrame(input)
-            val parts = reply.split("|")
-            if (parts.firstOrNull() != "OK" || parts.getOrNull(1) != "ACK") {
-                throw IllegalStateException(parts.getOrNull(2) ?: "Socket Server từ chối gói tin ($reply).")
-            }
-            val ackId = parts.getOrNull(2).orEmpty()
-            check(ackId == event.eventId) {
-                "Mã xác nhận ACK từ Server không khớp với sự kiện đã gửi."
-            }
-            SocketAckResult(
-                eventId = ackId,
-                sequence = parts.getOrNull(3)?.toLongOrNull() ?: 0L,
-                status = parts.getOrNull(4) ?: "NEW"
+    fun ping(host: String, port: Int, token: String): SocketServerResponse {
+        val endpoint = parseEndpoint(host, port)
+        val cleanToken = normalizeToken(token)
+        val header = gson.toJson(
+            mapOf(
+                "token" to cleanToken,
+                "command" to "PING",
+                "message" to "PING_CHRONOVAULT"
             )
-        }
+        )
+        return exchange(endpoint, PKT_PING, header)
     }
 
-    suspend fun uploadFile(
-        rawAddress: String,
-        rawToken: String,
-        module: String,
-        actorName: String,
+    fun sendStringPacket(
+        host: String,
+        port: Int,
+        token: String,
+        text: String,
+        actorName: String = "Client",
+        module: String = "GENERAL"
+    ): SocketServerResponse {
+        val endpoint = parseEndpoint(host, port)
+        val cleanToken = normalizeToken(token)
+        val cleanText = text.trim()
+        require(cleanText.isNotEmpty()) { "Nội dung chuỗi gửi đi không được rỗng." }
+        val header = gson.toJson(
+            mapOf(
+                "token" to cleanToken,
+                "module" to module,
+                "actorName" to actorName.ifBlank { "Client" },
+                "text" to cleanText
+            )
+        )
+        return exchange(endpoint, PKT_STRING_COMMAND, header)
+    }
+
+    fun sendEventPacket(
+        host: String,
+        port: Int,
+        token: String,
+        eventEnvelopeJson: String
+    ): SocketServerResponse {
+        val endpoint = parseEndpoint(host, port)
+        val cleanToken = normalizeToken(token)
+        val eventObj = JsonParser.parseString(eventEnvelopeJson).asJsonObject
+        val wrapper = JsonObject().apply {
+            addProperty("token", cleanToken)
+            add("event", eventObj)
+        }
+        return exchange(endpoint, PKT_STRING_EVENT, gson.toJson(wrapper))
+    }
+
+    fun sendFilePacket(
+        host: String,
+        port: Int,
+        token: String,
         fileName: String,
-        fileBytes: ByteArray
-    ): SocketFileResult = withContext(Dispatchers.IO) {
-        val endpoint = parseEndpoint(rawAddress)
-        val token = validateToken(rawToken)
-        require(fileBytes.isNotEmpty()) { "Nội dung tệp rỗng, không thể gửi qua Socket." }
-        val safeModule = module.replace("|", "_")
-        val safeActor = actorName.ifBlank { "System" }.replace("|", "_")
-        val safeName = fileName.replace("|", "_")
+        fileBytes: ByteArray,
+        actorName: String = "Client",
+        module: String = "GENERAL"
+    ): SocketServerResponse {
+        val endpoint = parseEndpoint(host, port)
+        val cleanToken = normalizeToken(token)
+        val safeName = fileName.trim().substringAfterLast('/').substringAfterLast('\\')
+        require(safeName.isNotEmpty()) { "Tên file không hợp lệ." }
+        require(fileBytes.size.toLong() <= MAX_PAYLOAD_BYTES) { "Kích thước file vượt quá giới hạn 50MB." }
+        val sha256 = sha256Hex(fileBytes)
+        val header = gson.toJson(
+            mapOf(
+                "token" to cleanToken,
+                "module" to module,
+                "actorName" to actorName.ifBlank { "Client" },
+                "fileName" to safeName,
+                "fileSize" to fileBytes.size,
+                "sha256" to sha256
+            )
+        )
+        return exchange(endpoint, PKT_FILE_UPLOAD, header, fileBytes)
+    }
 
-        withSocket(endpoint) { out, input ->
-            writeFrame(out, "UPLOAD_FILE|$token|$safeModule|$safeActor|$safeName|${fileBytes.size}")
-            out.write(fileBytes)
-            out.flush()
-            val reply = readFrame(input)
-            val parts = reply.split("|")
-            if (parts.firstOrNull() != "OK" || parts.getOrNull(1) != "FILE_SAVED") {
-                throw IllegalStateException(parts.getOrNull(2) ?: "Socket Server từ chối tệp ($reply).")
+    fun queryStats(host: String, port: Int, token: String): SocketServerResponse {
+        return sendStringPacket(host, port, token, "STATS", actorName = "Client", module = "SYSTEM")
+    }
+
+    private fun exchange(
+        endpoint: SocketEndpoint,
+        packetType: Byte,
+        headerJson: String,
+        payloadBytes: ByteArray = ByteArray(0),
+        connectTimeoutMs: Int = 5000,
+        readTimeoutMs: Int = 10000
+    ): SocketServerResponse {
+        val headerBytes = headerJson.toByteArray(Charsets.UTF_8)
+        require(headerBytes.size in 1..MAX_HEADER_BYTES) { "Kích thước header gói tin không hợp lệ." }
+        require(payloadBytes.size.toLong() <= MAX_PAYLOAD_BYTES) { "Kích thước dữ liệu vượt quá giới hạn 50MB." }
+
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(endpoint.host, endpoint.port), connectTimeoutMs)
+            socket.soTimeout = readTimeoutMs
+
+            val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+            out.write(MAGIC)
+            out.writeByte(packetType.toInt())
+            out.writeInt(headerBytes.size)
+            out.writeLong(payloadBytes.size.toLong())
+            out.write(headerBytes)
+            if (payloadBytes.isNotEmpty()) {
+                out.write(payloadBytes)
             }
-            SocketFileResult(
-                savedName = parts.getOrNull(2).orEmpty(),
-                bytesReceived = parts.getOrNull(3)?.toLongOrNull() ?: fileBytes.size.toLong(),
-                sha256Prefix = parts.getOrNull(4).orEmpty()
+            out.flush()
+
+            val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+            val magicBuf = ByteArray(4)
+            input.readFully(magicBuf)
+            check(magicBuf.contentEquals(MAGIC)) { "Phản hồi không đúng định dạng giao thức CVLT Socket." }
+
+            val respType = input.readByte()
+            check(respType == PKT_RESPONSE) { "Loại gói tin phản hồi không hợp lệ: $respType" }
+
+            val respHeaderLen = input.readInt()
+            check(respHeaderLen in 1..MAX_CLIENT_RESPONSE_HEADER_BYTES) { "Độ dài header phản hồi không hợp lệ." }
+
+            val respPayloadLen = input.readLong()
+            check(respPayloadLen in 0L..MAX_PAYLOAD_BYTES) { "Độ dài payload phản hồi không hợp lệ." }
+
+            val respHeaderBytes = ByteArray(respHeaderLen)
+            input.readFully(respHeaderBytes)
+            if (respPayloadLen > 0L) {
+                logger.warning("Bỏ qua payload phản hồi ngoài dự kiến ($respPayloadLen bytes) từ ${endpoint.host}:${endpoint.port}")
+                var remaining = respPayloadLen
+                val skipBuf = ByteArray(8192)
+                while (remaining > 0L) {
+                    val toRead = minOf(remaining, skipBuf.size.toLong()).toInt()
+                    input.readFully(skipBuf, 0, toRead)
+                    remaining -= toRead
+                }
+            }
+
+            val parsed = JsonParser.parseString(String(respHeaderBytes, Charsets.UTF_8))
+            check(parsed.isJsonObject) { "Header phản hồi từ Server phải là JSON object." }
+            val root = parsed.asJsonObject
+            val successElem = root.get("success")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
+                ?: throw IllegalStateException("Phản hồi thiếu trường boolean 'success'.")
+
+            return SocketServerResponse(
+                success = successElem.asBoolean,
+                packetType = root.optString("packetType") ?: "RESPONSE",
+                message = root.optString("message") ?: "",
+                serverIp = root.optString("serverIp") ?: endpoint.host,
+                serverPort = root.optInt("serverPort") ?: endpoint.port,
+                clientEndpoint = root.optString("clientEndpoint") ?: "",
+                sequence = root.optLong("sequence"),
+                duplicate = root.optBoolean("duplicate") ?: false,
+                eventId = root.optString("eventId"),
+                data = root.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
             )
         }
+    }
+
+    private fun JsonObject.optString(key: String): String? =
+        get(key)?.takeIf { it.isJsonPrimitive }?.asString
+
+    private fun JsonObject.optBoolean(key: String): Boolean? =
+        get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+
+    private fun JsonObject.optInt(key: String): Int? =
+        get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+
+    private fun JsonObject.optLong(key: String): Long? =
+        get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asLong
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
     }
 }
-

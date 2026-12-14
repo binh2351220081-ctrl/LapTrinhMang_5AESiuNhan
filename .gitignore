@@ -38,3 +38,4 @@ Thumbs.db
 *.sqlite3-wal
 *.sqlite3-shm
 server_uploads/
+server/received_files/

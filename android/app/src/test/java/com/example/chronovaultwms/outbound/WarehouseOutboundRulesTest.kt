@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WarehouseOutboundRulesTest {
+    @Test fun reportRoleMatrixKeepsFinancialApprovalSeparateFromWarehouseOperations() {
+        for (role in listOf("SYSTEM_ADMIN", "STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF", "ACCOUNTANT")) {
+            val actor = OutboundActor("Report actor", role)
+            assertEquals(role in setOf("OPERATIONS_STAFF", "ACCOUNTANT", "STORE_OWNER"), runCatching { WarehouseOutboundRules.requireDealerEditor(actor) }.isSuccess)
+            assertEquals(role in setOf("OPERATIONS_STAFF", "STORE_OWNER"), runCatching { WarehouseOutboundRules.requireDraftCreator(actor) }.isSuccess)
+            assertEquals(role in setOf("ACCOUNTANT", "STORE_OWNER"), runCatching { WarehouseOutboundRules.requireFinanceApprover(actor) }.isSuccess)
+            assertEquals(role in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "STORE_OWNER"), runCatching { WarehouseOutboundRules.requireOperator(actor) }.isSuccess)
+        }
+    }
     @Test fun operatorAndPhysicalApproverAreSeparated() {
         val operator = OutboundActor("Thảo", "OPERATIONS_STAFF")
         WarehouseOutboundRules.requireOperator(operator)
@@ -47,5 +56,17 @@ class WarehouseOutboundRulesTest {
     @Test fun invalidLegacyClearanceCannotWriteNaN() {
         assertFalse(OutboundLogisticsManager.validateClearanceVoucher(Double.NaN, 100.0).isValid)
         assertFalse(OutboundLogisticsManager.validateClearanceVoucher(1.0, Double.POSITIVE_INFINITY).isValid)
+    }
+
+    @Test fun financeReceiptRoleSeparationAndCaseInsensitiveScanSet() {
+        WarehouseOutboundRules.requireFinanceApprover(OutboundActor("Tú", "ACCOUNTANT"))
+        WarehouseOutboundRules.requireFinanceApprover(OutboundActor("Chủ kho", "STORE_OWNER"))
+        assertThrows(IllegalArgumentException::class.java) {
+            WarehouseOutboundRules.requireFinanceApprover(OutboundActor("Tâm", "WAREHOUSE_MANAGER"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            WarehouseOutboundRules.requireFinanceApprover(OutboundActor("Thảo", "OPERATIONS_STAFF"))
+        }
+        WarehouseOutboundRules.requireExactScanSet(listOf("sn-01", "SN-02"), listOf("sn-02", "SN-01"))
     }
 }

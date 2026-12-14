@@ -1,5 +1,6 @@
 package com.example.chronovaultwms.outbound
 
+import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -8,23 +9,61 @@ import android.print.PageRange
 import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import java.util.logging.Level
+import java.util.logging.Logger
 
 /** Uses Android's print dialog, which also offers Save as PDF. No HTML data is fetched online. */
 object OutboundPrintManager {
-    fun print(context: Context, document: OutboundDocument) {
-        val manager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
-        val webView = WebView(context)
+    private val logger = Logger.getLogger("OutboundPrintManager")
+
+    fun print(context: Context, document: OutboundDocument, actor: OutboundActor) {
+        WarehouseOutboundRules.requirePrinter(actor)
+        val appContext = context.applicationContext
+        val hostActivity = context as? Activity
+        if (hostActivity != null && (hostActivity.isFinishing || hostActivity.isDestroyed)) return
+        val manager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+        if (manager == null) {
+            logger.warning("Android PrintManager service is unavailable on this device.")
+            Toast.makeText(appContext, "Thiết bị không hỗ trợ dịch vụ in PDF.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val webView = runCatching { WebView(context) }
+            .onFailure { err ->
+                logger.log(Level.WARNING, "Failed to initialize WebView for print", err)
+                Toast.makeText(appContext, "Không thể khởi tạo trình xem in PDF.", Toast.LENGTH_LONG).show()
+            }.getOrNull() ?: return
         webView.settings.javaScriptEnabled = false
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
         webView.webViewClient = object : WebViewClient() {
             private var printed = false
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                logger.warning("WebView print render error: ${error.description}")
+                if (!printed) {
+                    printed = true
+                    view.destroy()
+                    Toast.makeText(appContext, "Không thể tạo bản xem trước in.", Toast.LENGTH_LONG).show()
+                }
+            }
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                logger.warning("WebView render process exited during print.")
+                printed = true
+                view.destroy()
+                return true
+            }
             override fun onPageFinished(view: WebView, url: String?) {
                 if (printed) return
                 printed = true
+                if (hostActivity != null && (hostActivity.isFinishing || hostActivity.isDestroyed)) {
+                    view.destroy()
+                    return
+                }
                 val delegate = view.createPrintDocumentAdapter("ChronoVault_${document.code}")
                 val adapter = object : PrintDocumentAdapter() {
                     override fun onStart() = delegate.onStart()
@@ -39,9 +78,10 @@ object OutboundPrintManager {
                 }
                 runCatching {
                     manager.print("Phiếu xuất ${document.code}", adapter, PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME).build())
-                }.onFailure {
+                }.onFailure { err ->
+                    logger.log(Level.WARNING, "PrintManager failed to print ${document.code}", err)
                     view.destroy()
-                    Toast.makeText(context, "Không mở được dịch vụ in. Vui lòng thử lại.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(appContext, "Không mở được dịch vụ in. Vui lòng thử lại.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -49,6 +89,7 @@ object OutboundPrintManager {
     }
 
     internal fun buildHtml(document: OutboundDocument): String {
+        fun money(value: Double) = java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("vi-VN")).format(value)
         val rows = document.lines.joinToString("") {
             "<tr><td>${html(it.productCode)}</td><td>${html(it.productName)}</td><td>${it.quantity} ${if (it.unit == "BOX") "thùng" else "chiếc"}</td><td>${it.convertedQuantity}</td></tr>"
         }
@@ -70,9 +111,13 @@ object OutboundPrintManager {
             <p>Ngày giờ xuất: <b>${html(document.createdAt)}</b></p>
             <p>Đơn vị nhận: <b>${html(document.dealerName)}</b></p><p>Địa chỉ nhận: ${html(document.address)}</p>
             <p>Đơn vị/người vận chuyển: ${html(document.carrier.ifBlank { "Không ghi nhận" })} · Mã vận đơn: ${html(document.trackingNumber.ifBlank { "Không ghi nhận" })}</p>
+            <p>Đóng gói: ${money(document.terms.packagingCost)} đ · Cước vận chuyển: ${money(document.terms.shippingCost)} đ · Bên chịu phí: ${if (document.terms.feePayer == "DEALER") "Đại lý" else "Kho tổng"}</p>
+            <p>Tổng tiền: ${money(document.totalAmount)} đ · Đã cọc: ${money(document.depositAmount)} đ</p>
+            <p>Hạn thanh toán: ${html(document.dueDate)} (Net ${document.terms.netDays} ngày từ ngày xuất)</p>
             <h2>Danh sách hàng xuất</h2><table><thead><tr><th>Mã SKU</th><th>Mẫu đồng hồ</th><th>Số lượng theo ĐVT</th><th>Quy đổi chiếc</th></tr></thead><tbody>$rows</tbody></table>
             <h2>Bảng kê Serial đích danh (${document.serials.size} chiếc)</h2><table><thead><tr><th>STT</th><th>SKU</th><th>Serial</th><th>Vị trí xuất phát</th></tr></thead><tbody>$serialRows</tbody></table>
             <p class="note">Lý do/ghi chú: ${html(document.note)}</p>
+            <h2>Cam kết bảo hành và giao nhận</h2><p class="note">${html(document.terms.warranty)}</p>
             <p class="meta">Người lập: ${html(document.createdBy)} · Người duyệt: ${html(document.approvedBy)} · Người xuất: ${html(document.dispatchedBy)}</p>
             <div class="signatures"><div class="signature"><b>Người lập</b><br>(Ký, ghi rõ họ tên)</div><div class="signature"><b>Thủ kho xác nhận</b><br>(Ký, ghi rõ họ tên)</div><div class="signature"><b>Người vận chuyển</b><br>(Ký, ghi rõ họ tên)</div><div class="signature"><b>Đơn vị nhận</b><br>(Ký, ghi rõ họ tên)</div></div>
             </body></html>""".trimIndent()

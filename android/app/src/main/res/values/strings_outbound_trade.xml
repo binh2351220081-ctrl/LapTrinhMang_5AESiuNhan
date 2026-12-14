@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="outbound_bin_lock_button">Khóa / mở ô kiểm kê</string>
+    <string name="outbound_trade_invalid_date">Ngày không hợp lệ; nhập yyyy-MM-dd.</string>
+    <string name="outbound_trade_reversed_dates">Từ ngày không được sau đến ngày.</string>
+    <string name="outbound_trade_history_count">%1$d chứng từ · Chọn chứng từ để xem chi tiết.</string>
+    <string name="outbound_trade_history_row">%1$s · %2$s\n%3$s · %4$s</string>
+    <string name="outbound_trade_amount">%1$s đ</string>
+    <string name="outbound_trade_unreconciled">Chưa đối soát giá trị</string>
+    <string name="outbound_trade_available">Khả dụng hiện tại: %1$d chiếc · Quy cách: 1 thùng = %2$d chiếc. Định mức xuất tối thiểu: %3$d chiếc.</string>
+</resources>

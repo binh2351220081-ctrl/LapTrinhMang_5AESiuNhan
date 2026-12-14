@@ -16,7 +16,7 @@ interface OutboundWorkflowDao {
     @Query("UPDATE outbound_lines SET unitCost = :unitCost WHERE orderCode = :orderCode AND productCode = :productCode")
     suspend fun updateLineCost(orderCode: String, productCode: String, unitCost: Double)
 
-    @Query("SELECT * FROM outbound_allocations WHERE orderCode = :orderCode ORDER BY productCode, importDate, serialNumber")
+    @Query("SELECT * FROM outbound_allocations WHERE orderCode = :orderCode ORDER BY productCode, lotNumber, importDate, serialNumber")
     suspend fun allocations(orderCode: String): List<OutboundAllocationEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -67,12 +67,24 @@ interface OutboundWorkflowDao {
     @Query("SELECT * FROM outbound_sync_events WHERE syncedAt IS NULL ORDER BY createdAt ASC, eventId ASC LIMIT 100")
     suspend fun pendingEvents(): List<OutboundSyncEventEntity>
 
+    @Query("SELECT * FROM outbound_sync_events WHERE syncedAt IS NULL AND attempts < :maxAttempts ORDER BY createdAt ASC, eventId ASC LIMIT 100")
+    suspend fun retryablePendingEvents(maxAttempts: Int = 5): List<OutboundSyncEventEntity>
+
     @Query("SELECT COUNT(*) FROM outbound_sync_events WHERE syncedAt IS NULL")
     suspend fun pendingCount(): Int
+
+    @Query("SELECT COUNT(*) FROM outbound_sync_events WHERE syncedAt IS NULL AND attempts >= :maxAttempts")
+    suspend fun quarantinedCount(maxAttempts: Int = 5): Int
 
     @Query("UPDATE outbound_sync_events SET syncedAt = :syncedAt, lastError = '' WHERE eventId = :eventId AND syncedAt IS NULL")
     suspend fun markSynced(eventId: String, syncedAt: String)
 
     @Query("UPDATE outbound_sync_events SET attempts = attempts + 1, lastError = :error WHERE eventId = :eventId AND syncedAt IS NULL")
     suspend fun markFailed(eventId: String, error: String)
+
+    @Query("UPDATE outbound_sync_events SET attempts = :permanentAttempts, lastError = :error WHERE eventId = :eventId AND syncedAt IS NULL")
+    suspend fun markDeadLetter(eventId: String, error: String, permanentAttempts: Int = 999)
+
+    @Query("UPDATE outbound_sync_events SET attempts = 0 WHERE syncedAt IS NULL AND attempts >= :maxAttempts")
+    suspend fun resetQuarantinedEvents(maxAttempts: Int = 5)
 }

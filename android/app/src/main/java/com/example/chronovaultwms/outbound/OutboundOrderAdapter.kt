@@ -3,22 +3,50 @@ package com.example.chronovaultwms.outbound
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.chronovaultwms.core.database.OutboundOrderEntity
 
-class OutboundOrderAdapter(private var orders: List<OutboundOrderEntity>, private val onClick: (OutboundOrderEntity) -> Unit) : RecyclerView.Adapter<OutboundOrderAdapter.Holder>() {
-    fun updateData(items: List<OutboundOrderEntity>) { orders = items; notifyDataSetChanged() }
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder = Holder(outboundRow(parent))
-    override fun getItemCount() = orders.size
-    override fun onBindViewHolder(holder: Holder, position: Int) {
-        val order = orders[position]
-        holder.title.text = "${order.orderCode} • ${outboundOrderStatus(order.status)}"
-        holder.detail.text = "${order.dealerName}\n${order.productName} • ${order.convertedQuantity} chiếc\nLập: ${order.createdDate} • ${order.createdBy.ifBlank { "Dữ liệu cũ" }}"
-        holder.itemView.setOnClickListener { onClick(order) }
+class OutboundOrderAdapter(
+    initialOrders: List<OutboundOrderEntity>,
+    private val onClick: (OutboundOrderEntity) -> Unit
+) : ListAdapter<OutboundOrderEntity, OutboundOrderAdapter.Holder>(DIFF_CALLBACK) {
+    init {
+        submitList(initialOrders.toList())
     }
-    class Holder(row: LinearLayout) : RecyclerView.ViewHolder(row) {
+
+    fun updateData(items: List<OutboundOrderEntity>) = submitList(items.toList())
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(outboundRow(parent)) { pos ->
+            if (pos != RecyclerView.NO_POSITION) onClick(getItem(pos))
+        }
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val order = getItem(position)
+        holder.title.text = "${order.orderCode} • ${outboundOrderStatus(order.status)}"
+        val creator = order.createdBy.ifBlank { "Chưa ghi nhận" }
+        holder.detail.text = "${order.dealerName}\n${order.productName} • ${order.convertedQuantity} chiếc\nLập: ${order.createdDate} • $creator"
+    }
+
+    class Holder(row: LinearLayout, onTap: (Int) -> Unit) : RecyclerView.ViewHolder(row) {
         val title: TextView = row.getChildAt(0) as TextView
         val detail: TextView = row.getChildAt(1) as TextView
+
+        init {
+            row.setOnClickListener { onTap(bindingAdapterPosition) }
+        }
+    }
+
+    private companion object {
+        val DIFF_CALLBACK = object : DiffUtil.ItemCallback<OutboundOrderEntity>() {
+            override fun areItemsTheSame(oldItem: OutboundOrderEntity, newItem: OutboundOrderEntity) =
+                oldItem.orderCode == newItem.orderCode
+
+            override fun areContentsTheSame(oldItem: OutboundOrderEntity, newItem: OutboundOrderEntity) =
+                oldItem == newItem
+        }
     }
 }
 
