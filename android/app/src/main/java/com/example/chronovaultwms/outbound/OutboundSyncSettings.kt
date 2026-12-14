@@ -65,8 +65,8 @@ object OutboundSyncSettings {
         }
         val tokenInput = EditText(context).apply {
             hint = "Mã xác thực Socket (mặc định: CHRONOVAULT_SOCKET_2026)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(existingConfig?.token.orEmpty())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText(existingConfig?.token?.ifBlank { "CHRONOVAULT_SOCKET_2026" } ?: "CHRONOVAULT_SOCKET_2026")
         }
         val messageInput = EditText(context).apply {
             hint = "Chuỗi gửi Server (VD: STATS hoặc thông điệp kiểm tra)"

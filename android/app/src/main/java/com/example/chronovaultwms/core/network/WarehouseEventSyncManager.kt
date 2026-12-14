@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.example.chronovaultwms.core.auth.SessionManager
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
 import com.example.chronovaultwms.core.database.OutboundSyncEventEntity
 import com.example.chronovaultwms.core.database.OutboundWorkflowDao
@@ -16,7 +17,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -50,6 +55,9 @@ object WarehouseEventSyncManager {
     private val flushQueued = AtomicBoolean(false)
     @Volatile private var activeFlushJob: Job? = null
     @Volatile private var cachedSecurePrefs: SharedPreferences? = null
+    @Volatile private var keepAliveJob: Job? = null
+    @Volatile private var keepAliveSocket: Socket? = null
+    private val keepAliveLock = Any()
 
     private fun getSecurePrefsOrNull(context: Context): SharedPreferences? {
         cachedSecurePrefs?.let { return it }
@@ -104,6 +112,96 @@ object WarehouseEventSyncManager {
                 .putString(KEY_TOKEN, token.trim())
                 .commit()
         ) { "Không thể lưu cấu hình Socket xuống bộ nhớ an toàn." }
+        val appContext = context.applicationContext
+        val session = runCatching { SessionManager(appContext) }.getOrNull()
+        if (session != null && session.isLoggedIn()) {
+            startKeepAliveSession(
+                context = appContext,
+                actorName = session.getFullName().orEmpty().ifBlank { session.getUsername().orEmpty() },
+                role = session.getRole().orEmpty()
+            )
+        }
+    }
+
+    /**
+     * Duy trì 1 phiên TCP Socket trực tuyến (Persistent Keep-Alive) trong suốt phiên đăng nhập
+     * để màn hình Server hiển thị trực tiếp Client đang kết nối (`Client đang kết nối: 1`).
+     * Tự gửi heartbeat CVLT mỗi 15 giây (dưới ngưỡng timeout 30s của Server) và đóng sạch khi đăng xuất.
+     */
+    fun startKeepAliveSession(context: Context, actorName: String = "", role: String = "") {
+        val appContext = context.applicationContext
+        val config = loadConfig(appContext) ?: return
+        val endpoint = runCatching { ChronoVaultSocketClient.parseEndpoint(config.host, config.port) }.getOrNull() ?: return
+        val token = runCatching { ChronoVaultSocketClient.normalizeToken(config.token) }.getOrNull() ?: return
+
+        synchronized(keepAliveLock) {
+            keepAliveJob?.cancel()
+            runCatching { keepAliveSocket?.close() }
+            keepAliveSocket = null
+
+            keepAliveJob = syncScope.launch {
+                while (isActive) {
+                    var socket: Socket? = null
+                    try {
+                        socket = Socket().apply {
+                            keepAlive = true
+                            connect(InetSocketAddress(endpoint.host, endpoint.port), 5_000)
+                            soTimeout = 10_000
+                        }
+                        synchronized(keepAliveLock) { keepAliveSocket = socket }
+
+                        val initialResp = ChronoVaultSocketClient.sendKeepAlive(
+                            socket = socket,
+                            endpoint = endpoint,
+                            token = token,
+                            actorName = actorName,
+                            role = role,
+                            initial = true
+                        )
+                        if (!initialResp.success) {
+                            logger.warning("Phiên giữ kết nối TCP Socket bị Server từ chối: ${initialResp.message}")
+                            break
+                        }
+
+                        while (isActive && !socket.isClosed) {
+                            delay(15_000L)
+                            if (!isActive || socket.isClosed) break
+                            val beat = ChronoVaultSocketClient.sendKeepAlive(
+                                socket = socket,
+                                endpoint = endpoint,
+                                token = token,
+                                actorName = actorName,
+                                role = role,
+                                initial = false
+                            )
+                            if (!beat.success) break
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.log(Level.FINE, "Phiên giữ kết nối TCP Socket gián đoạn, thử kết nối lại sau 5s", e)
+                    } finally {
+                        synchronized(keepAliveLock) {
+                            if (keepAliveSocket === socket) keepAliveSocket = null
+                        }
+                        runCatching { socket?.close() }
+                    }
+                    if (isActive) {
+                        delay(5_000L)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Đóng sạch phiên giữ kết nối TCP Socket khi người dùng đăng xuất hoặc thoát ứng dụng. */
+    fun stopKeepAliveSession() {
+        synchronized(keepAliveLock) {
+            keepAliveJob?.cancel()
+            keepAliveJob = null
+            runCatching { keepAliveSocket?.close() }
+            keepAliveSocket = null
+        }
     }
 
     fun recordAndSync(

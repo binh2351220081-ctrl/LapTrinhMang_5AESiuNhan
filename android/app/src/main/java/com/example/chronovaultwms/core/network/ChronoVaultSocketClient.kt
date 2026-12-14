@@ -196,6 +196,27 @@ object ChronoVaultSocketClient {
         return sendStringPacket(host, port, token, "STATS", actorName = "Client", module = "SYSTEM")
     }
 
+    fun sendKeepAlive(
+        socket: Socket,
+        endpoint: SocketEndpoint,
+        token: String,
+        actorName: String,
+        role: String,
+        initial: Boolean
+    ): SocketServerResponse {
+        val cleanToken = normalizeToken(token)
+        val header = gson.toJson(
+            mapOf(
+                "token" to cleanToken,
+                "command" to "KEEPALIVE",
+                "initial" to initial,
+                "actorName" to actorName.trim().ifBlank { "Android Client" },
+                "role" to role.trim()
+            )
+        )
+        return sendFrameOnSocket(socket, endpoint, PKT_PING, header)
+    }
+
     private fun exchange(
         endpoint: SocketEndpoint,
         packetType: Byte,
@@ -204,71 +225,80 @@ object ChronoVaultSocketClient {
         connectTimeoutMs: Int = 5000,
         readTimeoutMs: Int = 10000
     ): SocketServerResponse {
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(endpoint.host, endpoint.port), connectTimeoutMs)
+            socket.soTimeout = readTimeoutMs
+            return sendFrameOnSocket(socket, endpoint, packetType, headerJson, payloadBytes)
+        }
+    }
+
+    internal fun sendFrameOnSocket(
+        socket: Socket,
+        endpoint: SocketEndpoint,
+        packetType: Byte,
+        headerJson: String,
+        payloadBytes: ByteArray = ByteArray(0)
+    ): SocketServerResponse {
         val headerBytes = headerJson.toByteArray(Charsets.UTF_8)
         require(headerBytes.size in 1..MAX_HEADER_BYTES) { "Kích thước header gói tin không hợp lệ." }
         require(payloadBytes.size.toLong() <= MAX_PAYLOAD_BYTES) { "Kích thước dữ liệu vượt quá giới hạn 50MB." }
 
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress(endpoint.host, endpoint.port), connectTimeoutMs)
-            socket.soTimeout = readTimeoutMs
-
-            val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
-            out.write(MAGIC)
-            out.writeByte(packetType.toInt())
-            out.writeInt(headerBytes.size)
-            out.writeLong(payloadBytes.size.toLong())
-            out.write(headerBytes)
-            if (payloadBytes.isNotEmpty()) {
-                out.write(payloadBytes)
-            }
-            out.flush()
-
-            val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
-            val magicBuf = ByteArray(4)
-            input.readFully(magicBuf)
-            check(magicBuf.contentEquals(MAGIC)) { "Phản hồi không đúng định dạng giao thức CVLT Socket." }
-
-            val respType = input.readByte()
-            check(respType == PKT_RESPONSE) { "Loại gói tin phản hồi không hợp lệ: $respType" }
-
-            val respHeaderLen = input.readInt()
-            check(respHeaderLen in 1..MAX_CLIENT_RESPONSE_HEADER_BYTES) { "Độ dài header phản hồi không hợp lệ." }
-
-            val respPayloadLen = input.readLong()
-            check(respPayloadLen in 0L..MAX_PAYLOAD_BYTES) { "Độ dài payload phản hồi không hợp lệ." }
-
-            val respHeaderBytes = ByteArray(respHeaderLen)
-            input.readFully(respHeaderBytes)
-            if (respPayloadLen > 0L) {
-                logger.warning("Bỏ qua payload phản hồi ngoài dự kiến ($respPayloadLen bytes) từ ${endpoint.host}:${endpoint.port}")
-                var remaining = respPayloadLen
-                val skipBuf = ByteArray(8192)
-                while (remaining > 0L) {
-                    val toRead = minOf(remaining, skipBuf.size.toLong()).toInt()
-                    input.readFully(skipBuf, 0, toRead)
-                    remaining -= toRead
-                }
-            }
-
-            val parsed = JsonParser.parseString(String(respHeaderBytes, Charsets.UTF_8))
-            check(parsed.isJsonObject) { "Header phản hồi từ Server phải là JSON object." }
-            val root = parsed.asJsonObject
-            val successElem = root.get("success")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
-                ?: throw IllegalStateException("Phản hồi thiếu trường boolean 'success'.")
-
-            return SocketServerResponse(
-                success = successElem.asBoolean,
-                packetType = root.optString("packetType") ?: "RESPONSE",
-                message = root.optString("message") ?: "",
-                serverIp = root.optString("serverIp") ?: endpoint.host,
-                serverPort = root.optInt("serverPort") ?: endpoint.port,
-                clientEndpoint = root.optString("clientEndpoint") ?: "",
-                sequence = root.optLong("sequence"),
-                duplicate = root.optBoolean("duplicate") ?: false,
-                eventId = root.optString("eventId"),
-                data = root.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
-            )
+        val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+        out.write(MAGIC)
+        out.writeByte(packetType.toInt())
+        out.writeInt(headerBytes.size)
+        out.writeLong(payloadBytes.size.toLong())
+        out.write(headerBytes)
+        if (payloadBytes.isNotEmpty()) {
+            out.write(payloadBytes)
         }
+        out.flush()
+
+        val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+        val magicBuf = ByteArray(4)
+        input.readFully(magicBuf)
+        check(magicBuf.contentEquals(MAGIC)) { "Phản hồi không đúng định dạng giao thức CVLT Socket." }
+
+        val respType = input.readByte()
+        check(respType == PKT_RESPONSE) { "Loại gói tin phản hồi không hợp lệ: $respType" }
+
+        val respHeaderLen = input.readInt()
+        check(respHeaderLen in 1..MAX_CLIENT_RESPONSE_HEADER_BYTES) { "Độ dài header phản hồi không hợp lệ." }
+
+        val respPayloadLen = input.readLong()
+        check(respPayloadLen in 0L..MAX_PAYLOAD_BYTES) { "Độ dài payload phản hồi không hợp lệ." }
+
+        val respHeaderBytes = ByteArray(respHeaderLen)
+        input.readFully(respHeaderBytes)
+        if (respPayloadLen > 0L) {
+            logger.warning("Bỏ qua payload phản hồi ngoài dự kiến ($respPayloadLen bytes) từ ${endpoint.host}:${endpoint.port}")
+            var remaining = respPayloadLen
+            val skipBuf = ByteArray(8192)
+            while (remaining > 0L) {
+                val toRead = minOf(remaining, skipBuf.size.toLong()).toInt()
+                input.readFully(skipBuf, 0, toRead)
+                remaining -= toRead
+            }
+        }
+
+        val parsed = JsonParser.parseString(String(respHeaderBytes, Charsets.UTF_8))
+        check(parsed.isJsonObject) { "Header phản hồi từ Server phải là JSON object." }
+        val root = parsed.asJsonObject
+        val successElem = root.get("success")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
+            ?: throw IllegalStateException("Phản hồi thiếu trường boolean 'success'.")
+
+        return SocketServerResponse(
+            success = successElem.asBoolean,
+            packetType = root.optString("packetType") ?: "RESPONSE",
+            message = root.optString("message") ?: "",
+            serverIp = root.optString("serverIp") ?: endpoint.host,
+            serverPort = root.optInt("serverPort") ?: endpoint.port,
+            clientEndpoint = root.optString("clientEndpoint") ?: "",
+            sequence = root.optLong("sequence"),
+            duplicate = root.optBoolean("duplicate") ?: false,
+            eventId = root.optString("eventId"),
+            data = root.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
+        )
     }
 
     private fun JsonObject.optString(key: String): String? =

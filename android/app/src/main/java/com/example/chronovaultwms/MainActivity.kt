@@ -9,6 +9,7 @@ import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import com.example.chronovaultwms.core.auth.SessionManager
+import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 import com.example.chronovaultwms.dashboard.DashboardOverviewFragment
 import com.example.chronovaultwms.inbound.InboundReceiptFragment
 import com.example.chronovaultwms.inventory.WarehouseMapFragment
@@ -56,6 +57,11 @@ class MainActivity : AppCompatActivity() {
                 role = session.getRole().orEmpty(),
                 username = session.getUsername().orEmpty()
             )
+            WarehouseEventSyncManager.startKeepAliveSession(
+                context = this,
+                actorName = session.getFullName().orEmpty().ifBlank { session.getUsername().orEmpty() },
+                role = session.getRole().orEmpty()
+            )
         } else {
             bottomNav.visibility = View.GONE
         }
@@ -67,6 +73,12 @@ class MainActivity : AppCompatActivity() {
      */
     fun onUserAuthenticated(role: String, username: String) {
         configureNavigationForRole(role, username)
+        val session = SessionManager(this)
+        WarehouseEventSyncManager.startKeepAliveSession(
+            context = this,
+            actorName = session.getFullName().orEmpty().ifBlank { username },
+            role = role
+        )
         val landingTab = defaultTabForActor(role, username)
         navigateToTab(landingTab)
     }
@@ -82,12 +94,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun logoutAndReturnToLogin() {
+        WarehouseEventSyncManager.stopKeepAliveSession()
         SessionManager(this).clearSession()
         bottomNav.visibility = View.GONE
         supportFragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragmentContainer, ProductListFragment())
             .commit()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            WarehouseEventSyncManager.stopKeepAliveSession()
+        }
+        super.onDestroy()
     }
 
     private fun configureNavigationForRole(role: String, username: String) {

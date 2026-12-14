@@ -534,6 +534,11 @@ class ChronoVaultSocketServer:
         payload_bytes: bytes,
     ) -> dict:
         if pkt_type == PKT_PING:
+            is_keepalive = str(header.get("command", "")).upper() == "KEEPALIVE"
+            actor_label = sanitize_log_text(str(header.get("actorName", "")), 40)
+            if is_keepalive and actor_label:
+                with self._clients_lock:
+                    self.active_clients[client_ep] = f"{actor_label} · FD #{client_sock.fileno()}"
             stats = self.query_stats_dict()
             reply = self._base_reply(
                 client_sock,
@@ -543,7 +548,12 @@ class ChronoVaultSocketServer:
                 f"PONG từ Socket Server {self.primary_display_ip()}:{self.bound_port} (FD #{self.socket_fd})",
             )
             reply["data"] = stats
-            self._emit("PACKET", f"[PING] {client_ep} -> Trả PONG + thông số Server ({stats['totalEvents']} sự kiện, {stats['totalFiles']} file)", stats)
+            if is_keepalive:
+                if header.get("initial") is True:
+                    who = f" ({actor_label})" if actor_label else ""
+                    self._emit("CONNECT", f"[SESSION] Client {client_ep}{who} đang giữ kết nối TCP Socket trực tuyến", stats)
+            else:
+                self._emit("PACKET", f"[PING] {client_ep} -> Trả PONG + thông số Server ({stats['totalEvents']} sự kiện, {stats['totalFiles']} file)", stats)
             return reply
 
         if pkt_type == PKT_STRING_EVENT:
