@@ -141,7 +141,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnInboundPayment"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                style="@style/Widget.MaterialComponents.Button"
                 android:layout_width="0dp"
                 android:layout_height="44dp"
                 android:layout_marginStart="5dp"
@@ -150,10 +150,8 @@
                 android:insetBottom="0dp"
                 android:text="Thanh toán NCC"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFF"
                 android:textSize="13sp"
-                app:cornerRadius="12dp"
-                app:strokeColor="#63758A" />
+                app:cornerRadius="12dp" />
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
