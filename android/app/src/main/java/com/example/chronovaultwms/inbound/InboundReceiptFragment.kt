@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.chronovaultwms.core.auth.SessionManager
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
 import com.example.chronovaultwms.core.database.ProductEntity
+import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 import com.example.chronovaultwms.databinding.FragmentInboundReceiptBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -109,7 +110,10 @@ class InboundReceiptFragment : Fragment() {
                         val supplier = InboundSupplierEntity(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7])
                         viewLifecycleOwner.lifecycleScope.launch {
                             runCatching { repository.addSupplier(supplier, actor(), role()) }
-                                .onSuccess { dialog.dismiss(); toast("Đã lưu nhà cung cấp"); refresh() }
+                                .onSuccess {
+                                    syncTv2("TV2_SUPPLIER_CREATED", supplier.supplierCode, "Thêm NCC ${supplier.legalName} (MST: ${supplier.taxCode})", mapOf("supplierCode" to supplier.supplierCode))
+                                    dialog.dismiss(); toast("Đã lưu nhà cung cấp"); refresh()
+                                }
                                 .onFailure { toast(it.message ?: "Không lưu được nhà cung cấp") }
                         }
                     }
@@ -163,7 +167,10 @@ class InboundReceiptFragment : Fragment() {
                     )
                     viewLifecycleOwner.lifecycleScope.launch {
                         runCatching { repository.createPurchaseOrder(order, actor(), role()) }
-                            .onSuccess { dialog.dismiss(); toast("Đã tạo ${order.purchaseOrderCode} · ${pieces} chiếc"); refresh() }
+                            .onSuccess {
+                                syncTv2("TV2_PO_CREATED", order.purchaseOrderCode, "Lập đơn mua ${order.productCode} (${pieces} chiếc) - ${order.supplierName}", mapOf("productCode" to order.productCode, "quantity" to pieces))
+                                dialog.dismiss(); toast("Đã tạo ${order.purchaseOrderCode} · ${pieces} chiếc"); refresh()
+                            }
                             .onFailure { toast(it.message ?: "Không thể tạo đơn mua") }
                     }
                 }
@@ -212,7 +219,10 @@ class InboundReceiptFragment : Fragment() {
                     )
                     viewLifecycleOwner.lifecycleScope.launch {
                         runCatching { repository.createReceipt(record,actor(),role()) }
-                            .onSuccess { dialog.dismiss(); toast("Đã tạo phiếu ${record.receiptCode} theo ${order.purchaseOrderCode}. Quét đủ $pieces serial để duyệt."); refresh() }
+                            .onSuccess {
+                                syncTv2("TV2_RECEIPT_CREATED", record.receiptCode, "Lập phiếu nhập ${record.productCode} (${pieces} chiếc) theo ${order.purchaseOrderCode}", mapOf("productCode" to record.productCode, "quantity" to pieces, "poCode" to order.purchaseOrderCode))
+                                dialog.dismiss(); toast("Đã tạo phiếu ${record.receiptCode} theo ${order.purchaseOrderCode}. Quét đủ $pieces serial để duyệt."); refresh()
+                            }
                             .onFailure { toast(it.message ?: "Thông tin phiếu nhập không hợp lệ") }
                     }
                 }
@@ -259,7 +269,10 @@ class InboundReceiptFragment : Fragment() {
                 val value = amount.decimal(); val supplier = suppliers[supplierSpinner.selectedItemPosition]
                 viewLifecycleOwner.lifecycleScope.launch {
                     runCatching { repository.paySupplier(supplier.supplierCode, value, method.selectedItem.toString(), reference.text.toString().trim(), actor(), role()) }
-                        .onSuccess { dialog.dismiss(); toast("Đã ghi nhận thanh toán ${money.format(value)} VNĐ"); refresh() }
+                        .onSuccess {
+                            syncTv2("TV2_SUPPLIER_PAID", supplier.supplierCode, "Thanh toán NCC ${supplier.legalName}: ${money.format(value)} VNĐ", mapOf("amount" to value, "method" to method.selectedItem.toString()))
+                            dialog.dismiss(); toast("Đã ghi nhận thanh toán ${money.format(value)} VNĐ"); refresh()
+                        }
                         .onFailure { toast(it.message ?: "Không thể ghi nhận thanh toán") }
                 }
             } }
@@ -281,8 +294,14 @@ class InboundReceiptFragment : Fragment() {
                 .setMessage("Serial phải được thủ kho chuyển sang trạng thái DEFECTIVE trước khi trả.")
                 .setView(body).setNegativeButton("Hủy", null).setPositiveButton("Lập & xác nhận trả") { _, _ ->
                     viewLifecycleOwner.lifecycleScope.launch {
-                        runCatching { repository.returnDefective(suppliers[supplierSpinner.selectedItemPosition], serial.text.toString(), credit.decimal(), reference.text.toString().trim(), actor(), role()) }
-                            .onSuccess { toast("Đã ghi nhận trả hàng và cập nhật tồn/công nợ"); refresh() }
+                        val chosenSupplier = suppliers[supplierSpinner.selectedItemPosition]
+                        val serialCode = serial.text.toString().trim()
+                        val creditVal = credit.decimal()
+                        runCatching { repository.returnDefective(chosenSupplier, serialCode, creditVal, reference.text.toString().trim(), actor(), role()) }
+                            .onSuccess {
+                                syncTv2("TV2_SUPPLIER_RETURNED", serialCode, "Trả hàng lỗi $serialCode cho ${chosenSupplier.legalName} (giảm trừ ${money.format(creditVal)} VNĐ)", mapOf("serialNumber" to serialCode, "supplierCode" to chosenSupplier.supplierCode))
+                                toast("Đã ghi nhận trả hàng và cập nhật tồn/công nợ"); refresh()
+                            }
                             .onFailure { toast(it.message ?: "Không thể lập phiếu trả") }
                     }
                 }.show()
@@ -329,7 +348,10 @@ class InboundReceiptFragment : Fragment() {
     private fun saveScannedSerial(receipt: InboundReceiptEntity, serial: String) {
         viewLifecycleOwner.lifecycleScope.launch {
             runCatching { repository.addSerial(receipt.receiptCode, serial, actor(), role()) }
-                .onSuccess { toast("Đã nhận serial $serial"); refresh() }
+                .onSuccess {
+                    syncTv2("TV2_SERIAL_SCANNED", serial, "Quét Serial $serial vào phiếu ${receipt.receiptCode} (${receipt.productCode})", mapOf("serialNumber" to serial, "receiptCode" to receipt.receiptCode, "productCode" to receipt.productCode))
+                    toast("Đã nhận serial $serial"); refresh()
+                }
                 .onFailure { toast(it.message ?: "Không thể thêm serial") }
         }
     }
@@ -340,7 +362,10 @@ class InboundReceiptFragment : Fragment() {
             .setNegativeButton("Hủy", null).setPositiveButton("Duyệt") { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {
                     runCatching { repository.approve(receipt.receiptCode, actor(), role()) }
-                        .onSuccess { cost -> toast("Đã duyệt · giá vốn đích danh ${money.format(cost)} VNĐ/chiếc"); refresh() }
+                        .onSuccess { cost ->
+                            syncTv2("TV2_RECEIPT_APPROVED", receipt.receiptCode, "Duyệt nhập ${receipt.expectedPieces} chiếc ${receipt.productCode} · vốn ${money.format(cost)} VNĐ/chiếc", mapOf("productCode" to receipt.productCode, "quantity" to receipt.expectedPieces, "unitCost" to cost))
+                            toast("Đã duyệt · giá vốn đích danh ${money.format(cost)} VNĐ/chiếc"); refresh()
+                        }
                         .onFailure { toast(it.message ?: "Không thể duyệt phiếu") }
                 }
             }.show()
@@ -371,6 +396,17 @@ class InboundReceiptFragment : Fragment() {
     private fun actor() = session.getFullName().orEmpty().ifBlank { session.getUsername().orEmpty() }.ifBlank { "Nguyễn Đắc Quân" }
     private fun role() = session.getRole().orEmpty()
     private fun toast(message: String) = Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+    private fun syncTv2(eventType: String, aggregateId: String, summary: String, extras: Map<String, Any?> = emptyMap()) {
+        WarehouseEventSyncManager.recordAndSync(
+            context = requireContext(),
+            module = WarehouseEventSyncManager.MODULE_TV2,
+            eventType = eventType,
+            aggregateId = aggregateId,
+            actorName = actor(),
+            summary = summary,
+            extras = extras
+        )
+    }
 
     override fun onDestroyView() { super.onDestroyView(); _binding = null }
 }
