@@ -74,6 +74,25 @@
                     android:textSize="11sp"
                     android:layout_marginEnd="6dp" />
 
+                <!-- Nút Cấu hình & Kiểm tra TCP Socket -->
+                <TextView
+                    android:id="@+id/btnNavSocket"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_search_input"
+                    android:backgroundTint="#1E3A5F"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingStart="8dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="4dp"
+                    android:text="🔌 Socket"
+                    android:textColor="@color/accent_gold"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:layout_marginEnd="6dp" />
+
                 <!-- Nút Chuyển Sang TV3 (ẩn vì đã có thanh BottomNavigation ở đáy màn hình) -->
                 <TextView
                     android:id="@+id/btnNavOutbound"

@@ -37,7 +37,13 @@ class DashboardOverviewFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, state: Bundle?) {
-        binding.tvDashboardUser.text = com.example.chronovaultwms.core.auth.SessionManager(requireContext()).getFullName() ?: "Trần Công Tú"
+        val session = com.example.chronovaultwms.core.auth.SessionManager(requireContext())
+        binding.tvDashboardUser.text = session.getFullName() ?: "Trần Công Tú"
+        binding.tvDashboardRoleSubtitle.text = when (session.getRole()) {
+            "STORE_OWNER" -> "Ban điều hành / Chủ cửa hàng · TV5"
+            "SYSTEM_ADMIN" -> "Quản trị hệ thống · TV5"
+            else -> "Kế toán kho & công nợ · TV5"
+        }
         binding.rvTopProducts.apply { layoutManager = LinearLayoutManager(requireContext()); adapter = topProductAdapter }
         binding.rvActivities.apply { layoutManager = LinearLayoutManager(requireContext()); adapter = activityAdapter }
         binding.btnDashboardLogout.setOnClickListener {

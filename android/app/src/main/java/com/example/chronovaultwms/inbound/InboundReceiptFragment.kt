@@ -73,6 +73,9 @@ class InboundReceiptFragment : Fragment() {
     private fun refresh() {
         viewLifecycleOwner.lifecycleScope.launch {
             runCatching {
+                com.example.chronovaultwms.core.database.DatabaseSeeder.seedInboundIfEmpty(
+                    ChronoVaultDatabase.getInstance(requireContext()).inboundDao()
+                )
                 val suppliers = repository.suppliers()
                 val receipts = repository.receipts()
                 val counts = receipts.associate { it.receiptCode to repository.scans(it.receiptCode).size }

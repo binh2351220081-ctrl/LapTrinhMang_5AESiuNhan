@@ -152,6 +152,18 @@ class ProductListFragment : Fragment() {
             showSystemManagementDialog()
         }
 
+        binding.btnNavSocket.setOnClickListener {
+            val actor = com.example.chronovaultwms.outbound.OutboundActor(
+                sessionManager.getFullName().orEmpty().ifBlank { "System" },
+                sessionManager.getRole().orEmpty()
+            )
+            com.example.chronovaultwms.outbound.OutboundSyncSettings.show(
+                requireContext(),
+                database,
+                actor
+            ) {}
+        }
+
         binding.btnNavOutbound.setOnClickListener {
             val main = activity as? com.example.chronovaultwms.MainActivity
             if (main != null) {
@@ -214,7 +226,8 @@ class ProductListFragment : Fragment() {
                 auditLogDao,
                 database.dealerDao(),
                 database.outboundOrderDao(),
-                database.dealerReceiptDao()
+                database.dealerReceiptDao(),
+                database.inboundDao()
             )
 
             // Lấy danh sách sản phẩm từ Room

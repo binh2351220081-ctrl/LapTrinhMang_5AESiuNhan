@@ -18,7 +18,8 @@ import java.util.Locale
 class RoomDashboardRepository(private val database: ChronoVaultDatabase) : DashboardRepository {
     override fun observeDashboard(): Flow<DashboardSnapshot> = database.invalidationTracker.createFlow(
         "products", "serials", "outbound_orders", "outbound_dispatches", "outbound_allocations",
-        "outbound_returns", "outbound_other_dispatches", "stock_movements", "audit_logs"
+        "outbound_returns", "outbound_other_dispatches", "stock_movements", "audit_logs",
+        "inbound_receipts", "inbound_suppliers"
     ).map { loadSnapshot() }
 
     private data class Data(

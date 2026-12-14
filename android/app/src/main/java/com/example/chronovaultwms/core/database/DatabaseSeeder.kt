@@ -1,5 +1,9 @@
 package com.example.chronovaultwms.core.database
 
+import com.example.chronovaultwms.inbound.InboundDao
+import com.example.chronovaultwms.inbound.InboundPurchaseOrderEntity
+import com.example.chronovaultwms.inbound.InboundReceiptEntity
+import com.example.chronovaultwms.inbound.InboundSupplierEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -713,6 +717,140 @@ object DatabaseSeeder {
     val sampleProducts: List<ProductEntity>
         get() = sampleWarehouseProducts
 
+    val sampleInboundSuppliers = listOf(
+        InboundSupplierEntity(
+            supplierCode = "NCC-ROLEX",
+            legalName = "Rolex Geneva SA (Thụy Sĩ)",
+            taxCode = "CHE-105.948.101",
+            representative = "Jean-Frederic Dufour",
+            email = "b2b-export@rolex.ch",
+            phone = "+41 22 302 22 00",
+            bankAccount = "CH93 0076 2011 6238 5295 7",
+            beneficiaryBank = "UBS Switzerland AG",
+            payableBalance = 1_425_000_000.0
+        ),
+        InboundSupplierEntity(
+            supplierCode = "NCC-OMEGA",
+            legalName = "Omega SA Biel/Bienne (Thụy Sĩ)",
+            taxCode = "CHE-107.823.450",
+            representative = "Raynald Aeschlimann",
+            email = "distribution@omegawatches.ch",
+            phone = "+41 32 343 92 11",
+            bankAccount = "CH56 0483 5012 3456 7800 9",
+            beneficiaryBank = "Credit Suisse Zurich",
+            payableBalance = 640_000_000.0
+        ),
+        InboundSupplierEntity(
+            supplierCode = "NCC-PATEK",
+            legalName = "Patek Philippe Geneva SA",
+            taxCode = "CHE-101.662.890",
+            representative = "Thierry Stern",
+            email = "partners@patek.com",
+            phone = "+41 22 884 20 20",
+            bankAccount = "CH44 0024 0240 1234 5678 1",
+            beneficiaryBank = "Lombard Odier Geneva",
+            payableBalance = 0.0
+        )
+    )
+
+    val sampleInboundPurchaseOrders = listOf(
+        InboundPurchaseOrderEntity(
+            purchaseOrderCode = "PO-2026-001",
+            supplierCode = "NCC-ROLEX",
+            supplierName = "Rolex Geneva SA (Thụy Sĩ)",
+            productCode = "RLX-126610LN",
+            productName = "Rolex Submariner Date 41mm",
+            boxes = 0,
+            conversionRate = 10,
+            loosePieces = 2,
+            expectedPieces = 2,
+            purchaseUnitCost = 280_000_000.0,
+            estimatedShippingFee = 12_000_000.0,
+            estimatedCustomsTax = 15_000_000.0,
+            estimatedInsuranceFee = 3_000_000.0,
+            status = "OPEN",
+            createdBy = "Nguyễn Đắc Quân",
+            createdAt = "2026-12-10 09:00:00",
+            note = "Lô bổ sung Submariner cuối quý IV"
+        ),
+        InboundPurchaseOrderEntity(
+            purchaseOrderCode = "PO-2026-002",
+            supplierCode = "NCC-OMEGA",
+            supplierName = "Omega SA Biel/Bienne (Thụy Sĩ)",
+            productCode = "OMG-310304250",
+            productName = "Omega Speedmaster Professional Moonwatch",
+            boxes = 0,
+            conversionRate = 10,
+            loosePieces = 3,
+            expectedPieces = 3,
+            purchaseUnitCost = 135_000_000.0,
+            estimatedShippingFee = 6_000_000.0,
+            estimatedCustomsTax = 9_000_000.0,
+            estimatedInsuranceFee = 1_500_000.0,
+            status = "RECEIVED",
+            createdBy = "Nguyễn Đắc Quân",
+            createdAt = "2026-12-08 14:30:00",
+            note = "Đã tiếp nhận đủ tại K1-A01"
+        )
+    )
+
+    val sampleInboundReceipts = listOf(
+        InboundReceiptEntity(
+            receiptCode = "GRN-2026-001",
+            supplierCode = "NCC-OMEGA",
+            supplierName = "Omega SA Biel/Bienne (Thụy Sĩ)",
+            invoiceNumber = "INV-OMG-2026-881",
+            purchaseOrderNumber = "PO-2026-002",
+            productCode = "OMG-310304250",
+            boxes = 0,
+            conversionRate = 10,
+            loosePieces = 3,
+            expectedPieces = 3,
+            purchaseUnitCost = 135_000_000.0,
+            shippingFee = 6_000_000.0,
+            customsTax = 9_000_000.0,
+            insuranceFee = 1_500_000.0,
+            warehouseLocation = "K1-A01",
+            status = "APPROVED",
+            createdBy = "Nguyễn Đắc Quân",
+            createdAt = "2026-12-08 16:00:00",
+            approvedAt = "2026-12-08 17:15:00"
+        ),
+        InboundReceiptEntity(
+            receiptCode = "GRN-2026-002",
+            supplierCode = "NCC-ROLEX",
+            supplierName = "Rolex Geneva SA (Thụy Sĩ)",
+            invoiceNumber = "INV-RLX-2026-904",
+            purchaseOrderNumber = "PO-2026-001",
+            productCode = "RLX-126610LN",
+            boxes = 0,
+            conversionRate = 10,
+            loosePieces = 2,
+            expectedPieces = 2,
+            purchaseUnitCost = 280_000_000.0,
+            shippingFee = 12_000_000.0,
+            customsTax = 15_000_000.0,
+            insuranceFee = 3_000_000.0,
+            warehouseLocation = "K1-A02",
+            status = "DRAFT",
+            createdBy = "Nguyễn Đắc Quân",
+            createdAt = "2026-12-11 10:20:00",
+            approvedAt = null
+        )
+    )
+
+    suspend fun seedInboundIfEmpty(inboundDao: InboundDao) = withContext(Dispatchers.IO) {
+        if (inboundDao.getSuppliers().isEmpty()) {
+            sampleInboundSuppliers.forEach { runCatching { inboundDao.insertSupplier(it) } }
+        }
+        if (inboundDao.getPurchaseOrders().isEmpty()) {
+            sampleInboundPurchaseOrders.forEach { runCatching { inboundDao.insertPurchaseOrder(it) } }
+        }
+        if (inboundDao.getReceipts().isEmpty()) {
+            sampleInboundReceipts.forEach { runCatching { inboundDao.insertReceipt(it) } }
+        }
+    }
+
     suspend fun checkAndSeed(
         productDao: ProductDao,
         serialDao: SerialDao,
@@ -720,7 +858,8 @@ object DatabaseSeeder {
         auditLogDao: AuditLogDao,
         dealerDao: DealerDao? = null,
         outboundOrderDao: OutboundOrderDao? = null,
-        dealerReceiptDao: DealerReceiptDao? = null
+        dealerReceiptDao: DealerReceiptDao? = null,
+        inboundDao: InboundDao? = null
     ) = withContext(Dispatchers.IO) {
         if (productDao.getProductCount() == 0) {
             productDao.insertAll(sampleWarehouseProducts)
@@ -754,6 +893,9 @@ object DatabaseSeeder {
             if (it.countReceipts() == 0) {
                 it.insertAll(sampleReceipts)
             }
+        }
+        inboundDao?.let {
+            seedInboundIfEmpty(it)
         }
     }
 }
