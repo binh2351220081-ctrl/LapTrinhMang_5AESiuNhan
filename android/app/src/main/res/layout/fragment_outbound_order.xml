@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="#F3F5F7">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@color/primary" android:padding="16dp">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="TV3 · ĐIỀU PHỐI XUẤT KHO" android:textColor="@color/accent_gold" android:textSize="12sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="TV3 · ĐIỀU PHỐI XUẤT KHO" android:textColor="@color/accent_gold" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/btnOutboundLogout" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_search_input" android:backgroundTint="#7F1D1D" android:clickable="true" android:focusable="true" android:paddingStart="9dp" android:paddingTop="5dp" android:paddingEnd="9dp" android:paddingBottom="5dp" android:text="🚪 Thoát" android:textColor="#FECACA" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Lệnh xuất &amp; đơn vị nhận" android:textColor="@color/white" android:textSize="21sp" android:textStyle="bold" />
         <TextView android:id="@+id/tvSessionOutbound" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="#E4EAF0" android:textSize="12sp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">

@@ -74,6 +74,9 @@ class OutboundOrderFragment : Fragment() {
             }
         }
         binding.btnRefreshOutbound.setOnClickListener { model.refresh() }
+        binding.btnOutboundLogout.setOnClickListener {
+            (activity as? com.example.chronovaultwms.MainActivity)?.logoutAndReturnToLogin()
+        }
         binding.btnSyncOutbound.setOnClickListener {
             OutboundSyncSettings.show(requireContext(), ChronoVaultDatabase.getInstance(requireContext()), actor()) { model.refresh() }
         }

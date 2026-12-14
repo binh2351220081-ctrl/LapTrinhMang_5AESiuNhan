@@ -112,6 +112,7 @@ class MainActivity : AppCompatActivity() {
             }
             "ACCOUNTANT" -> setOf(
                 R.id.nav_dashboard,
+                R.id.nav_inbound,
                 R.id.nav_outbound,
                 R.id.nav_products
             )

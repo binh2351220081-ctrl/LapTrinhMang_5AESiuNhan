@@ -37,6 +37,7 @@ class InboundReceiptFragment : Fragment() {
     private lateinit var adapter: InboundReceiptAdapter
     private val money = NumberFormat.getNumberInstance(Locale("vi", "VN"))
     private val canOperate: Boolean get() = session.getRole() in setOf("SYSTEM_ADMIN", "STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF")
+    private val canPaySupplier: Boolean get() = canOperate || session.getRole() == "ACCOUNTANT"
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentInboundReceiptBinding.inflate(inflater, container, false)
@@ -55,10 +56,14 @@ class InboundReceiptFragment : Fragment() {
         binding.btnInboundPO.isEnabled = canOperate
         binding.btnInboundPO.setOnClickListener { showPurchaseOrderMenu() }
         binding.btnInboundRefresh.setOnClickListener { refresh() }
+        binding.btnInboundLogout.setOnClickListener {
+            (activity as? com.example.chronovaultwms.MainActivity)?.logoutAndReturnToLogin()
+        }
         binding.btnInboundSupplier.setOnClickListener { showSupplierMenu() }
         binding.btnInboundNewReceipt.setOnClickListener { showReceiptDialog() }
-        binding.btnInboundPayment.isEnabled = canOperate
+        binding.btnInboundPayment.isEnabled = canPaySupplier
         binding.btnInboundReturn.isEnabled = canOperate
+        binding.btnInboundEmptyCreate.isEnabled = canOperate
         binding.btnInboundEmptyCreate.setOnClickListener { showReceiptDialog() }
         binding.btnInboundPayment.setOnClickListener { showPaymentDialog() }
         binding.btnInboundReturn.setOnClickListener { showReturnDialog() }
