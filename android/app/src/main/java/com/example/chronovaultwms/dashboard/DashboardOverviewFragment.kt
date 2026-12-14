@@ -72,11 +72,11 @@ class DashboardOverviewFragment : Fragment() {
     }
 
     private fun render(snapshot: DashboardSnapshot) = with(binding) {
-        tvPeriod.text = "Tổng hợp doanh thu, tồn kho và hiệu quả vận hành"
+        tvPeriod.text = getString(R.string.code_dashboard_period)
         tvInventoryValue.text = money(snapshot.kpis.inventoryAssetValue)
         tvRevenue.text = money(snapshot.kpis.wholesaleRevenue)
-        tvNewOrders.text = snapshot.kpis.newWholesaleOrders.toString()
-        tvAvailableStock.text = "${snapshot.kpis.availableStock} chiếc"
+        tvNewOrders.text = String.format(Locale.getDefault(), "%d", snapshot.kpis.newWholesaleOrders)
+        tvAvailableStock.text = resources.getQuantityString(R.plurals.code_stock_pieces, snapshot.kpis.availableStock, snapshot.kpis.availableStock)
         tvReturnRate.text = String.format(Locale.forLanguageTag("vi-VN"), "%.2f%%", snapshot.kpis.returnRatePercent)
         tvReturnRate.setTextColor(ContextCompat.getColor(requireContext(), if (snapshot.kpis.returnRatePercent > 2) R.color.dashboard_danger else R.color.dashboard_success))
         revenueChart.submitData(snapshot.monthlyRevenue)

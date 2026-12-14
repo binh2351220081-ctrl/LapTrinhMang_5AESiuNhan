@@ -64,7 +64,7 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
     }
 
     private fun showChangeQualityDialog(serial: SerialEntity) {
-        val dialogView = layoutInflater.inflate(R.layout.dialog_inventory_change_quality, null)
+        val dialogView = layoutInflater.inflate(R.layout.dialog_inventory_change_quality, view as? ViewGroup, false)
         val dialog = AlertDialog.Builder(requireContext()).setView(dialogView).create()
 
         val tvInfo = dialogView.findViewById<TextView>(R.id.tvQualitySerialInfo)
@@ -72,7 +72,7 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
         val edtReason = dialogView.findViewById<EditText>(R.id.edtReason)
         val btnConfirm = dialogView.findViewById<Button>(R.id.btnConfirmQuality)
 
-        tvInfo.text = "Serial: ${serial.serialNumber} • SKU: ${serial.productCode}\nVị trí: ${serial.currentLocation}"
+        tvInfo.text = getString(R.string.code_inv_serial_info, serial.serialNumber, serial.productCode, serial.currentLocation)
         val options = listOf(
             "IN_STOCK" to "Mới Chuẩn (IN_STOCK)",
             "DISPLAY" to "Trưng Bày (DISPLAY)",
@@ -110,8 +110,10 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
         private var items: List<SerialEntity> = emptyList()
 
         fun submit(list: List<SerialEntity>) {
+            val oldSize = items.size
             items = list
-            notifyDataSetChanged()
+            if (oldSize > 0) notifyItemRangeRemoved(0, oldSize)
+            if (items.isNotEmpty()) notifyItemRangeInserted(0, items.size)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -125,9 +127,9 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
             val s = items[position]
             holder.tvAction.text = s.serialNumber
             holder.tvTimestamp.text = s.status
-            holder.tvActor.text = "SKU: ${s.productCode} • Vị trí: ${s.currentLocation}"
+            holder.tvActor.text = holder.itemView.context.getString(R.string.code_inv_sku_location, s.productCode, s.currentLocation)
             holder.tvDetails.text = s.qcNotes.ifBlank { "Nhà cung cấp: ${s.supplierName}" }
-            holder.tvTerminal.text = "Chạm để chuyển trạng thái chất lượng"
+            holder.tvTerminal.text = holder.itemView.context.getString(R.string.code_inv_tap_quality)
             holder.itemView.setOnClickListener { onClick(s) }
         }
 

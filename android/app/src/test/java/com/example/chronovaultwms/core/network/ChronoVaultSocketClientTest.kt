@@ -15,9 +15,11 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
@@ -279,5 +281,72 @@ class ChronoVaultSocketClientTest {
         assertEquals(1, report.pending)
         assertEquals(1, pendingCalls)
         assertFalse(report.error.isNullOrBlank())
+    }
+
+    @Test
+    fun persistentSocket_reusesSingleTcpConnectionAcrossKeepAlivePingStringEventAndFile() {
+        ChronoVaultSocketClient.closePersistentConnection()
+        val acceptCount = AtomicInteger(0)
+        val receivedTypes = mutableListOf<Byte>()
+        val serverSocket = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
+        val port = serverSocket.localPort
+
+        val worker = thread(isDaemon = true) {
+            serverSocket.accept().use { client ->
+                acceptCount.incrementAndGet()
+                val input = DataInputStream(BufferedInputStream(client.getInputStream()))
+                val out = DataOutputStream(BufferedOutputStream(client.getOutputStream()))
+                val magic = ByteArray(4)
+                while (true) {
+                    try {
+                        input.readFully(magic)
+                    } catch (_: EOFException) {
+                        break
+                    }
+                    assertTrue(magic.contentEquals(ChronoVaultSocketClient.MAGIC))
+                    val pktType = input.readByte()
+                    receivedTypes.add(pktType)
+                    val hLen = input.readInt()
+                    val pLen = input.readLong()
+                    val hBytes = ByteArray(hLen)
+                    input.readFully(hBytes)
+                    if (pLen > 0) input.readFully(ByteArray(pLen.toInt()))
+                    val headerJson = JsonParser.parseString(String(hBytes, Charsets.UTF_8)).asJsonObject
+                    val reply = when (pktType) {
+                        ChronoVaultSocketClient.PKT_STRING_EVENT -> {
+                            val eventId = headerJson.getAsJsonObject("event").get("eventId").asString
+                            """{"success":true,"packetType":"EVENT_ACK","message":"ACK","serverIp":"127.0.0.1","serverPort":$port,"eventId":"$eventId","sequence":1,"duplicate":false}"""
+                        }
+                        else -> """{"success":true,"packetType":"OK","message":"OK","serverIp":"127.0.0.1","serverPort":$port}"""
+                    }
+                    val respBytes = reply.toByteArray(Charsets.UTF_8)
+                    out.write(ChronoVaultSocketClient.MAGIC)
+                    out.writeByte(ChronoVaultSocketClient.PKT_RESPONSE.toInt())
+                    out.writeInt(respBytes.size)
+                    out.writeLong(0L)
+                    out.write(respBytes)
+                    out.flush()
+                }
+            }
+        }
+
+        try {
+            val endpoint = ChronoVaultSocketClient.parseEndpoint("127.0.0.1", port)
+            assertTrue(ChronoVaultSocketClient.sendKeepAlive(endpoint, "T", "Thao", "OPERATIONS_STAFF", true).success)
+            assertTrue(ChronoVaultSocketClient.ping("127.0.0.1", port, "T").success)
+            assertTrue(ChronoVaultSocketClient.sendStringPacket("127.0.0.1", port, "T", "STATS").success)
+            assertTrue(ChronoVaultSocketClient.sendEventPacket("127.0.0.1", port, "T", """{"eventId":"e-1","eventType":"TV3_TEST","aggregateId":"DS-1","createdAt":"2026-12-15T02:27:00Z","payload":{"module":"TV3_OUTBOUND"}}""").success)
+            assertTrue(ChronoVaultSocketClient.sendFilePacket("127.0.0.1", port, "T", "test.csv", "a,b\n1,2\n".toByteArray()).success)
+            assertTrue(ChronoVaultSocketClient.sendKeepAlive(endpoint, "T", "Thao", "OPERATIONS_STAFF", false).success)
+
+            ChronoVaultSocketClient.closePersistentConnection()
+            worker.join(3000)
+
+            assertEquals(1, acceptCount.get())
+            assertEquals(6, receivedTypes.size)
+        } finally {
+            ChronoVaultSocketClient.closePersistentConnection()
+            runCatching { serverSocket.close() }
+        }
     }
 }

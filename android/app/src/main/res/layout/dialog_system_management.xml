@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/card_bg"
-    android:padding="16dp">
+    android:padding="16dp"
+    tools:ignore="Overdraw">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,7 +17,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="⚙️ QUẢN TRỊ HỆ THỐNG &amp; AN NINH WMS"
+            android:text="@string/ui_qu_n_tr_h_th_ng_an_ninh_wms"
             android:textColor="@color/primary"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -25,7 +27,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:layout_marginBottom="12dp"
-            android:text="Phân hệ 1.2: Tài Khoản, RBAC &amp; Audit Trail (TV1 - Phan Bá Hải Bình)"
+            android:text="@string/ui_ph_n_h_1_2_t_i_kho_n_rbac_audit"
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
 
@@ -46,7 +48,7 @@
                 android:layout_weight="1"
                 android:backgroundTint="@color/accent_gold"
                 android:padding="0dp"
-                android:text="👥 Tài Khoản"
+                android:text="@string/ui_t_i_kho_n"
                 android:textColor="@color/primary"
                 android:textSize="11sp"
                 android:textStyle="bold"
@@ -59,7 +61,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:padding="0dp"
-                android:text="🔐 RBAC"
+                android:text="@string/ui_rbac"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp"
                 app:cornerRadius="6dp" />
@@ -71,7 +73,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:padding="0dp"
-                android:text="📜 Audit Log"
+                android:text="@string/ui_audit_log"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp"
                 app:cornerRadius="6dp" />
@@ -88,7 +90,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="DANH SÁCH 5 TÀI KHOẢN THÀNH VIÊN NHÓM"
+                android:text="@string/ui_danh_s_ch_5_t_i_kho_n_th_nh_vi_n"
                 android:textColor="@color/primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -113,7 +115,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="MA TRẬN PHÂN QUYỀN TRUY CẬP (RBAC MATRIX)"
+                android:text="@string/ui_ma_tr_n_ph_n_quy_n_truy_c_p_rbac"
                 android:textColor="@color/primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -138,7 +140,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🛡️ 1. Quản Trị Hệ Thống (SYSTEM_ADMIN)"
+                        android:text="@string/ui_1_qu_n_tr_h_th_ng_system_admin"
                         android:textColor="@color/primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -147,7 +149,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="• Trách nhiệm: Quản trị người dùng, thiết lập RBAC, cấu hình tham số, giám sát Audit Log, bảo mật dữ liệu.\n• Ranh giới: Không lập hoặc duyệt chứng từ nhập/xuất kho hay thu/chi tiền."
+                        android:text="@string/ui_tr_ch_nhi_m_qu_n_tr_ng_i_d_ng_th"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -173,7 +175,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="👑 2. Chủ Cửa Hàng (STORE_OWNER)"
+                        android:text="@string/ui_2_ch_c_a_h_ng_store_owner"
                         android:textColor="@color/primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -182,7 +184,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="• Trách nhiệm: Giám sát Dashboard KPI, doanh thu, dòng tiền; phê duyệt ngoại lệ nợ đại lý, chi phí lớn &amp; cân bằng kho.\n• Ranh giới: Không can thiệp cấu hình kỹ thuật và không thao tác nhập/xuất thường nhật."
+                        android:text="@string/ui_tr_ch_nhi_m_gi_m_s_t_dashboard_k"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -208,7 +210,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🏢 3. Thủ Kho - Quản Lý Điều Hành (WAREHOUSE_MANAGER)"
+                        android:text="@string/ui_3_th_kho_qu_n_l_i_u_h_nh_warehou"
                         android:textColor="@color/primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -217,7 +219,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="• Trách nhiệm: Quản lý sơ đồ kệ Bin/Rack, xác nhận giao nhận vật lý, chủ trì kiểm kê &amp; cân bằng trong hạn mức.\n• Ranh giới: Không lập phiếu thu/chi tiền, không can thiệp đơn giá và hạn mức nợ đại lý."
+                        android:text="@string/ui_tr_ch_nhi_m_qu_n_l_s_k_bin_rack"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -243,7 +245,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="📦 4. Nhân Viên Nhập - Xuất Kho (OPERATIONS_STAFF)"
+                        android:text="@string/ui_4_nh_n_vi_n_nh_p_xu_t_kho_operat"
                         android:textColor="@color/primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -252,7 +254,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="• Trách nhiệm: Tác nghiệp tiền tuyến: quét Barcode nạp Serial nhập kho, soạn hàng, đóng gói xuất kho lưu ký.\n• Ranh giới: Không có quyền duyệt giải phóng bảo lãnh, không tự duyệt lệnh vượt hạn mức lưu ký."
+                        android:text="@string/ui_tr_ch_nhi_m_t_c_nghi_p_ti_n_tuy"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -278,7 +280,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="💰 5. Kế Toán Kho &amp; Công Nợ (ACCOUNTANT)"
+                        android:text="@string/ui_5_k_to_n_kho_c_ng_n_accountant"
                         android:textColor="@color/primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -287,7 +289,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="• Trách nhiệm: Phân bổ chi phí logistics/thuế vào Giá Vốn Đích Danh, quản lý công nợ 2 chiều, lập phiếu thu/chi.\n• Ranh giới: Không thay thế Thủ kho xác nhận giao nhận vật lý, không tự duyệt chi vượt ngưỡng."
+                        android:text="@string/ui_tr_ch_nhi_m_ph_n_b_chi_ph_logist"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -306,7 +308,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="NHẬT KÝ VẾT THAO TÁC THỜI GIAN THỰC (AUDIT TRAIL)"
+                android:text="@string/ui_nh_t_k_v_t_thao_t_c_th_i_gian_th"
                 android:textColor="@color/primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -326,7 +328,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="ĐÓNG HỘP THOẠI"
+            android:text="@string/ui_ng_h_p_tho_i"
             android:textColor="@color/primary"
             app:cornerRadius="8dp"
             app:strokeColor="@color/border_color" />

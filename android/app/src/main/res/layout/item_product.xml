@@ -32,7 +32,7 @@
                 android:id="@+id/tvBrand"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="ROLEX"
+                android:text="@string/ui_rolex"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:textColor="@color/accent_gold_dark"
@@ -52,7 +52,7 @@
                 android:id="@+id/tvStockBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Tồn: 14 chiếc"
+                android:text="@string/ui_t_n_14_chi_c"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:textColor="@color/badge_stock_text"
@@ -69,7 +69,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Rolex Submariner Date 41mm"
+            android:text="@string/ui_rolex_submariner_date_41mm"
             android:textSize="16sp"
             android:textStyle="bold"
             android:textColor="@color/text_primary" />
@@ -80,7 +80,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Mã SKU: RLX-126610LN"
+            android:text="@string/ui_m_sku_rlx_126610ln"
             android:textSize="12sp"
             android:textColor="@color/text_secondary" />
 
@@ -103,7 +103,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="41mm • Cal. 3235 • 30ATM"
+                android:text="@string/ui_41mm_cal_3235_30atm"
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary" />
 
@@ -112,7 +112,7 @@
                 android:id="@+id/tvWholesalePrice"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="320.000.000 ₫"
+                android:text="@string/ui_320_000_000"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_gold" />

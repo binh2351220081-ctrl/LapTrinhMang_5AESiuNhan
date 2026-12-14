@@ -2,6 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:baselineAligned="false"
     android:orientation="horizontal"
     android:paddingStart="4dp"
     android:paddingEnd="4dp">
@@ -51,7 +52,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="1. Nhập Khẩu Quốc Tế"
+                android:text="@string/ui_1_nh_p_kh_u_qu_c_t"
                 android:textColor="@color/primary"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -60,7 +61,7 @@
                 android:id="@+id/tvStepTime"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="15/10/2026"
+                android:text="@string/ui_15_10_2026"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -70,7 +71,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
-            android:text="Vận chuyển hàng không chuyên dụng từ Thụy Sĩ. Thông quan hải quan Nội Bài."
+            android:text="@string/ui_v_n_chuy_n_h_ng_kh_ng_chuy_n_d_n"
             android:textColor="@color/text_secondary"
             android:textSize="12sp"
             android:lineSpacingExtra="2dp" />

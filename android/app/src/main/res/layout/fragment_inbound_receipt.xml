@@ -3,8 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="#F3F5F8">
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -19,7 +18,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="NHẬP KHO"
+            android:text="@string/ui_nh_p_kho"
             android:textColor="#E7BD72"
             android:textSize="11sp"
             android:letterSpacing="0.08"
@@ -36,7 +35,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginTop="3dp"
-                android:text="Nhà cung cấp &amp; nhập hàng"
+                android:text="@string/ui_nh_cung_c_p_nh_p_h_ng"
                 android:textColor="#FFFFFF"
                 android:textSize="20sp"
                 android:textStyle="bold" />
@@ -47,12 +46,12 @@
                 android:layout_width="42dp"
                 android:layout_height="40dp"
                 android:layout_marginStart="8dp"
-                android:contentDescription="Làm mới danh sách"
+                android:contentDescription="@string/ui_l_m_m_i_danh_s_ch"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:padding="0dp"
-                android:text="↻"
+                android:text="@string/ui_text_e76f27"
                 android:textColor="#FFFFFF"
                 android:textSize="20sp"
                 app:strokeColor="#63758A" />
@@ -70,7 +69,7 @@
                 android:paddingTop="7dp"
                 android:paddingEnd="9dp"
                 android:paddingBottom="7dp"
-                android:text="🚪 Thoát"
+                android:text="@string/ui_tho_t"
                 android:textColor="#FECACA"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -99,7 +98,7 @@
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="Nhà cung cấp"
+                android:text="@string/ui_nh_cung_c_p"
                 android:textAllCaps="false"
                 android:textSize="13sp"
                 app:cornerRadius="12dp" />
@@ -113,7 +112,7 @@
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="Đơn mua PO"
+                android:text="@string/ui_n_mua_po"
                 android:textAllCaps="false"
                 android:textSize="13sp"
                 app:cornerRadius="12dp" />
@@ -134,7 +133,7 @@
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="＋ Phiếu nhập"
+                android:text="@string/ui_phi_u_nh_p"
                 android:textAllCaps="false"
                 android:textSize="13sp"
                 app:cornerRadius="12dp" />
@@ -148,7 +147,7 @@
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="Thanh toán NCC"
+                android:text="@string/ui_thanh_to_n_ncc"
                 android:textAllCaps="false"
                 android:textSize="13sp"
                 app:cornerRadius="12dp" />
@@ -163,7 +162,7 @@
             android:layout_marginTop="2dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:text="Trả hàng lỗi"
+            android:text="@string/ui_tr_h_ng_l_i"
             android:textAllCaps="false"
             android:textColor="#D8E2EC"
             android:textSize="13sp" />
@@ -195,8 +194,8 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:orientation="vertical">
-                <TextView android:id="@+id/tvInboundSupplierCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#17283B" android:textSize="20sp" android:textStyle="bold" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Nhà cung cấp" android:textColor="#718096" android:textSize="11sp" />
+                <TextView android:id="@+id/tvInboundSupplierCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ui_0" android:textColor="#17283B" android:textSize="20sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/ui_nh_cung_c_p" android:textColor="#718096" android:textSize="11sp" />
             </LinearLayout>
 
             <View android:layout_width="1dp" android:layout_height="32dp" android:background="#E5EAF0" />
@@ -207,8 +206,8 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:orientation="vertical">
-                <TextView android:id="@+id/tvInboundDraftCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#B7791F" android:textSize="20sp" android:textStyle="bold" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Phiếu nháp" android:textColor="#718096" android:textSize="11sp" />
+                <TextView android:id="@+id/tvInboundDraftCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ui_0" android:textColor="#B7791F" android:textSize="20sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/ui_phi_u_nh_p_d17e88" android:textColor="#718096" android:textSize="11sp" />
             </LinearLayout>
 
             <View android:layout_width="1dp" android:layout_height="32dp" android:background="#E5EAF0" />
@@ -219,8 +218,8 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:orientation="vertical">
-                <TextView android:id="@+id/tvInboundApprovedCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#18835D" android:textSize="20sp" android:textStyle="bold" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Đã duyệt" android:textColor="#718096" android:textSize="11sp" />
+                <TextView android:id="@+id/tvInboundApprovedCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ui_0" android:textColor="#18835D" android:textSize="20sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/ui_duy_t" android:textColor="#718096" android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -232,7 +231,7 @@
         android:layout_marginTop="18dp"
         android:layout_marginEnd="18dp"
         android:layout_marginBottom="8dp"
-        android:text="PHIẾU NHẬP"
+        android:text="@string/ui_phi_u_nh_p_d78c75"
         android:textColor="#526477"
         android:textSize="11sp"
         android:letterSpacing="0.06"
@@ -255,7 +254,7 @@
             android:layout_height="64dp"
             android:background="@drawable/bg_inbound_empty_icon"
             android:gravity="center"
-            android:text="▤"
+            android:text="@string/ui_text_632198"
             android:textColor="#59719A"
             android:textSize="30sp" />
 
@@ -263,7 +262,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Chưa có phiếu nhập"
+            android:text="@string/ui_ch_a_c_phi_u_nh_p"
             android:textColor="#25364A"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -273,7 +272,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:gravity="center"
-            android:text="Tạo đơn mua PO, sau đó lập phiếu để nhận hàng và đối soát serial."
+            android:text="@string/ui_t_o_n_mua_po_sau_l_p_phi_u_nh_n"
             android:textColor="#718096"
             android:textSize="13sp" />
 
@@ -285,7 +284,7 @@
             android:layout_marginTop="16dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:text="＋ Tạo phiếu nhập"
+            android:text="@string/ui_t_o_phi_u_nh_p"
             android:textAllCaps="false"
             app:cornerRadius="12dp" />
     </LinearLayout>

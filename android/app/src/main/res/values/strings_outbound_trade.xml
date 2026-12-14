@@ -7,5 +7,7 @@
     <string name="outbound_trade_history_row">%1$s · %2$s\n%3$s · %4$s</string>
     <string name="outbound_trade_amount">%1$s đ</string>
     <string name="outbound_trade_unreconciled">Chưa đối soát giá trị</string>
-    <string name="outbound_trade_available">Khả dụng hiện tại: %1$d chiếc · Quy cách: 1 thùng = %2$d chiếc. Định mức xuất tối thiểu: %3$d chiếc.</string>
+    <plurals name="outbound_trade_available">
+        <item quantity="other">Khả dụng hiện tại: %1$d chiếc · Quy cách: 1 thùng = %2$d chiếc. Định mức xuất tối thiểu: %3$d chiếc.</item>
+    </plurals>
 </resources>

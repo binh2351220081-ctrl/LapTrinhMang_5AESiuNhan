@@ -123,7 +123,7 @@ class ProductListFragment : Fragment() {
         binding.tvFilterReset.setOnClickListener {
             binding.searchView.setQuery("", false)
             adapter.updateList(allProducts)
-            binding.tvTotalCount.text = "Tổng danh mục: ${allProducts.size} mẫu đồng hồ"
+            binding.tvTotalCount.text = resources.getQuantityString(R.plurals.code_product_total_count, allProducts.size, allProducts.size)
         }
 
         binding.fabAddProduct.setOnClickListener {
@@ -236,7 +236,7 @@ class ProductListFragment : Fragment() {
             }
 
             adapter.updateList(allProducts)
-            binding.tvTotalCount.text = "Tổng danh mục: ${allProducts.size} mẫu đồng hồ"
+            binding.tvTotalCount.text = resources.getQuantityString(R.plurals.code_product_total_count, allProducts.size, allProducts.size)
 
             // Kiểm tra trạng thái phiên đăng nhập
             val currentRole = sessionManager.getRole()
@@ -261,7 +261,7 @@ class ProductListFragment : Fragment() {
             "ACCOUNTANT" -> "Kế Toán Kho"
             else -> role
         }
-        binding.tvLoggedInUser.text = "👤 $name ($roleTitle) • ✏️ Đổi Gmail"
+        binding.tvLoggedInUser.text = getString(R.string.code_product_logged_in_user, name, roleTitle)
 
         // Phân quyền RBAC cho chức năng Khai báo Mẫu đồng hồ mới (F1.1) & Quản trị hệ thống:
         // Chỉ Quản trị hệ thống (SYSTEM_ADMIN) hoặc Chủ cửa hàng (STORE_OWNER) mới có quyền tạo mã SKU mới và vào Cài đặt.
@@ -275,7 +275,7 @@ class ProductListFragment : Fragment() {
     private fun filterProducts(query: String?) {
         if (query.isNullOrBlank()) {
             adapter.updateList(allProducts)
-            binding.tvTotalCount.text = "Tổng danh mục: ${allProducts.size} mẫu đồng hồ"
+            binding.tvTotalCount.text = resources.getQuantityString(R.plurals.code_product_total_count, allProducts.size, allProducts.size)
         } else {
             val filtered = allProducts.filter {
                 it.name.contains(query, ignoreCase = true) ||
@@ -283,7 +283,7 @@ class ProductListFragment : Fragment() {
                 it.brand.contains(query, ignoreCase = true)
             }
             adapter.updateList(filtered)
-            binding.tvTotalCount.text = "Tìm thấy: ${filtered.size} kết quả"
+            binding.tvTotalCount.text = getString(R.string.code_product_search_count, filtered.size)
         }
     }
 
@@ -421,10 +421,10 @@ class ProductListFragment : Fragment() {
                 users.forEach { user ->
                     val userItemBinding = ItemUserAccountBinding.inflate(layoutInflater, dialogBinding.containerAccountsList, false)
                     userItemBinding.tvUserFullName.text = user.fullName
-                    userItemBinding.tvUserUsername.text = "@${user.username} • Mã ${user.userId}"
+                    userItemBinding.tvUserUsername.text = getString(R.string.code_user_handle_id, user.username, user.userId)
                     userItemBinding.tvUserRoleBadge.text = user.role
-                    userItemBinding.tvUserDepartment.text = "🏢 ${user.department}"
-                    userItemBinding.tvUserEmail.text = "✉️ ${user.email}"
+                    userItemBinding.tvUserDepartment.text = getString(R.string.code_with_building, user.department)
+                    userItemBinding.tvUserEmail.text = getString(R.string.code_with_mail, user.email)
                     userItemBinding.tvUserIcon.text = when (user.role) {
                         "SYSTEM_ADMIN" -> "🛡️"
                         "STORE_OWNER" -> "👑"
@@ -492,7 +492,7 @@ class ProductListFragment : Fragment() {
                 logBinding.tvLogTimestamp.text = logItem.timestamp
                 logBinding.tvLogActor.text = logItem.actorName
                 logBinding.tvLogDetails.text = logItem.details
-                logBinding.tvLogTerminal.text = "Địa chỉ: ${logItem.ipAddress}"
+                logBinding.tvLogTerminal.text = getString(R.string.code_log_address, logItem.ipAddress)
                 dialogBinding.containerLogsList.addView(logBinding.root)
             }
         }
@@ -525,7 +525,7 @@ class ProductListFragment : Fragment() {
             .setView(editBinding.root)
             .create()
 
-        editBinding.tvEditSubtitle.text = "Tài khoản: @${user.username} (${user.role}) • Mã ${user.userId}"
+        editBinding.tvEditSubtitle.text = getString(R.string.code_edit_user_subtitle, user.username, user.role, user.userId)
         editBinding.etEditFullName.setText(user.fullName)
         editBinding.etEditEmail.setText(user.email)
         editBinding.etEditDepartment.setText(user.department)
@@ -744,7 +744,7 @@ class ProductListFragment : Fragment() {
                 )
 
                 adapter.updateList(allProducts)
-                binding.tvTotalCount.text = "Tổng danh mục: ${allProducts.size} mẫu đồng hồ"
+                binding.tvTotalCount.text = resources.getQuantityString(R.plurals.code_product_total_count, allProducts.size, allProducts.size)
                 dialog.dismiss()
                 Toast.makeText(requireContext(), "✅ Đã thêm thành công: $name", Toast.LENGTH_LONG).show()
             }
@@ -777,7 +777,7 @@ class ProductListFragment : Fragment() {
                 .create()
 
             dialogBinding.tvTimelineWatchName.text = product.name
-            dialogBinding.tvTimelineSku.text = "Mã SKU: ${product.productCode} • ${product.brand}"
+            dialogBinding.tvTimelineSku.text = getString(R.string.code_timeline_sku, product.productCode, product.brand)
 
             val serialDisplayList = serialList.map { "${it.serialNumber} (${it.status})" }
             val serialDropdownAdapter = ArrayAdapter(
@@ -791,7 +791,7 @@ class ProductListFragment : Fragment() {
             fun renderTimelineForSerial(serial: SerialEntity) {
                 when (serial.status) {
                     "IN_STOCK" -> {
-                        dialogBinding.tvSerialStatusBadge.text = "IN_STOCK (Đang lưu kho)"
+                        dialogBinding.tvSerialStatusBadge.text = getString(R.string.code_serial_in_stock)
                         dialogBinding.tvSerialStatusBadge.backgroundTintList =
                             ContextCompat.getColorStateList(requireContext(), R.color.badge_stock_bg)
                         dialogBinding.tvSerialStatusBadge.setTextColor(
@@ -799,7 +799,7 @@ class ProductListFragment : Fragment() {
                         )
                     }
                     "ALLOCATED" -> {
-                        dialogBinding.tvSerialStatusBadge.text = "ALLOCATED (Đã khóa giữ chỗ)"
+                        dialogBinding.tvSerialStatusBadge.text = getString(R.string.code_serial_allocated)
                         dialogBinding.tvSerialStatusBadge.backgroundTintList =
                             ContextCompat.getColorStateList(requireContext(), R.color.badge_low_bg)
                         dialogBinding.tvSerialStatusBadge.setTextColor(
@@ -807,7 +807,7 @@ class ProductListFragment : Fragment() {
                         )
                     }
                     else -> {
-                        dialogBinding.tvSerialStatusBadge.text = "${serial.status} (Đã bàn giao)"
+                        dialogBinding.tvSerialStatusBadge.text = getString(R.string.code_serial_other_status, serial.status)
                         dialogBinding.tvSerialStatusBadge.backgroundTintList =
                             ContextCompat.getColorStateList(requireContext(), R.color.primary)
                         dialogBinding.tvSerialStatusBadge.setTextColor(
@@ -816,10 +816,12 @@ class ProductListFragment : Fragment() {
                     }
                 }
 
-                dialogBinding.tvSerialLocation.text = "📍 Vị trí kệ: ${serial.currentLocation}"
-                dialogBinding.tvSerialCost.text =
-                    "💰 Giá vốn đích danh: %,.0f ₫ (gồm thuế + BH)".format(serial.unitCost)
-                dialogBinding.tvSerialQc.text = "🛡️ Thẩm định QC: ${serial.qcNotes}"
+                dialogBinding.tvSerialLocation.text = getString(R.string.code_serial_location, serial.currentLocation)
+                dialogBinding.tvSerialCost.text = getString(
+                    R.string.code_serial_cost,
+                    String.format(Locale.getDefault(), "%,.0f", serial.unitCost)
+                )
+                dialogBinding.tvSerialQc.text = getString(R.string.code_serial_qc, serial.qcNotes)
 
                 dialogBinding.layoutTimelineSteps.removeAllViews()
 

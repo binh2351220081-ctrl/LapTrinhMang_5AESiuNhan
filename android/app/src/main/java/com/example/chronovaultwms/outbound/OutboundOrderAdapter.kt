@@ -6,6 +6,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.example.chronovaultwms.R
 import com.example.chronovaultwms.core.database.OutboundOrderEntity
 
 class OutboundOrderAdapter(
@@ -25,9 +26,17 @@ class OutboundOrderAdapter(
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val order = getItem(position)
-        holder.title.text = "${order.orderCode} • ${outboundOrderStatus(order.status)}"
+        holder.title.text = holder.itemView.context.getString(R.string.code_outbound_order_title, order.orderCode, outboundOrderStatus(order.status))
         val creator = order.createdBy.ifBlank { "Chưa ghi nhận" }
-        holder.detail.text = "${order.dealerName}\n${order.productName} • ${order.convertedQuantity} chiếc\nLập: ${order.createdDate} • $creator"
+        holder.detail.text = holder.itemView.context.resources.getQuantityString(
+            R.plurals.code_outbound_order_detail,
+            order.convertedQuantity,
+            order.dealerName,
+            order.productName,
+            order.convertedQuantity,
+            order.createdDate,
+            creator
+        )
     }
 
     class Holder(row: LinearLayout, onTap: (Int) -> Unit) : RecyclerView.ViewHolder(row) {

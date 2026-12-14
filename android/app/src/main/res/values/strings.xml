@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">ChronoVault WMS</string>
-    <string name="dashboard_reports">Báo cáo</string>
     <string name="dashboard_from_date">Từ ngày</string>
     <string name="dashboard_to_date">Đến ngày</string>
     <string name="dashboard_choose_report">Chọn báo cáo</string>

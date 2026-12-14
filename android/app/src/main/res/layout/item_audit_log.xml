@@ -37,9 +37,9 @@
                     android:paddingTop="2dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="2dp"
-                    android:text="THÊM_ĐỒNG_HỒ"
+                    android:text="@string/ui_th_m_ng_h_9d951f"
                     android:textColor="@color/white"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -48,7 +48,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:text="10/11/2026 12:45:00"
+                    android:text="@string/ui_10_11_2026_12_45_00"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
 
@@ -56,7 +56,7 @@
                     android:id="@+id/tvLogActor"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Phan Bá Hải Bình"
+                    android:text="@string/ui_phan_b_h_i_b_nh"
                     android:textColor="@color/primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -67,7 +67,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
-                android:text="Đã nạp thành công 10 mẫu đồng hồ xa xỉ vào CSDL Room."
+                android:text="@string/ui_n_p_th_nh_c_ng_10_m_u_ng_h_xa_x"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp" />
 
@@ -76,9 +76,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Terminal: 192.168.1.100 - Mobile Terminal"
+                android:text="@string/ui_terminal_192_168_1_100_mobile_te"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 </LinearLayout>

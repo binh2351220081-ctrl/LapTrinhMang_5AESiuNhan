@@ -17,12 +17,14 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.chronovaultwms.R
 import com.example.chronovaultwms.core.auth.SessionManager
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
 import com.example.chronovaultwms.core.database.ProductEntity
 import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 import com.example.chronovaultwms.databinding.FragmentInboundReceiptBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.math.BigDecimal
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -50,7 +52,7 @@ class InboundReceiptFragment : Fragment() {
         adapter = InboundReceiptAdapter(emptyList(), emptyMap(), ::scanSerial, ::approveReceipt, ::deleteReceipt, actor(), role() in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN"))
         binding.rvInboundReceipts.layoutManager = LinearLayoutManager(requireContext())
         binding.rvInboundReceipts.adapter = adapter
-        binding.tvInboundSession.text = "${session.getFullName().orEmpty()} · ${session.getRole().orEmpty()}"
+        binding.tvInboundSession.text = getString(R.string.code_session_dot, session.getFullName().orEmpty(), session.getRole().orEmpty())
         binding.btnInboundSupplier.isEnabled = canOperate
         binding.btnInboundNewReceipt.isEnabled = canOperate
         binding.btnInboundPO.isEnabled = canOperate
@@ -79,9 +81,9 @@ class InboundReceiptFragment : Fragment() {
                 val suppliers = repository.suppliers()
                 val receipts = repository.receipts()
                 val counts = receipts.associate { it.receiptCode to repository.scans(it.receiptCode).size }
-                binding.tvInboundSupplierCount.text = suppliers.size.toString()
-                binding.tvInboundDraftCount.text = receipts.count { it.status == "DRAFT" }.toString()
-                binding.tvInboundApprovedCount.text = receipts.count { it.status == "APPROVED" }.toString()
+                binding.tvInboundSupplierCount.text = String.format(Locale.getDefault(), "%d", suppliers.size)
+                binding.tvInboundDraftCount.text = String.format(Locale.getDefault(), "%d", receipts.count { it.status == "DRAFT" })
+                binding.tvInboundApprovedCount.text = String.format(Locale.getDefault(), "%d", receipts.count { it.status == "APPROVED" })
                 binding.inboundEmptyState.visibility = if (receipts.isEmpty()) View.VISIBLE else View.GONE
                 binding.rvInboundReceipts.visibility = if (receipts.isEmpty()) View.GONE else View.VISIBLE
                 adapter.submit(receipts, counts)
@@ -198,10 +200,10 @@ class InboundReceiptFragment : Fragment() {
         body.addView(label("SKU / sản phẩm")); val productSpinner=spinner(products.map { "${it.productCode} · ${it.name}" })
         val hints=listOf("Số thùng", "Số chiếc lẻ", "Hệ số chiếc / thùng", "Giá mua dự kiến / chiếc (VNĐ)", "Cước vận chuyển dự kiến (VNĐ)", "Thuế nhập khẩu dự kiến (VNĐ)", "Bảo hiểm dự kiến (VNĐ)", "Ghi chú")
         val fields=hints.mapIndexed { i,h -> input(h, if(i in 0..2) InputType.TYPE_CLASS_NUMBER else if(i in 3..6) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT).also(body::addView) }
-        fields[0].setText("1"); fields[1].setText("0"); fields[2].setText(products.first().conversionRate.toString())
+        fields[0].setText(String.format(Locale.US, "%d", 1)); fields[1].setText(String.format(Locale.US, "%d", 0)); fields[2].setText(String.format(Locale.US, "%d", products.first().conversionRate))
         productSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit
-            override fun onItemSelected(parent:android.widget.AdapterView<*>?, view:View?, position:Int, id:Long) { fields[2].setText(products[position].conversionRate.toString()) }
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?, view:View?, position:Int, id:Long) { fields[2].setText(String.format(Locale.US, "%d", products[position].conversionRate)) }
         }
         return PurchaseOrderForm(scroll,supplierSpinner,productSpinner,fields)
     }
@@ -251,9 +253,15 @@ class InboundReceiptFragment : Fragment() {
         val hints=listOf("Số hóa đơn *","Số thùng nhận","Số chiếc lẻ nhận","Hệ số chiếc / thùng","Giá mua thực tế / chiếc (VNĐ)","Cước vận chuyển thực tế (VNĐ)","Thuế nhập khẩu thực tế (VNĐ)","Bảo hiểm thực tế (VNĐ)","Vị trí lưu kho *")
         val fields=hints.mapIndexed { i,h -> input(h, if(i in 1..3) InputType.TYPE_CLASS_NUMBER else if(i in 4..7) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT).also(body::addView) }
         fun fill(order:InboundPurchaseOrderEntity) {
-            val already=0 // Repository validates remaining PO quantity before save.
-            fields[1].setText(order.boxes.toString()); fields[2].setText(order.loosePieces.toString()); fields[3].setText(order.conversionRate.toString())
-            fields[4].setText(order.purchaseUnitCost.toString()); fields[5].setText(order.estimatedShippingFee.toString()); fields[6].setText(order.estimatedCustomsTax.toString()); fields[7].setText(order.estimatedInsuranceFee.toString()); fields[8].setText("K1-A01")
+            fun plainDecimal(v: Double) = BigDecimal.valueOf(v).stripTrailingZeros().toPlainString()
+            fields[1].setText(String.format(Locale.US, "%d", order.boxes))
+            fields[2].setText(String.format(Locale.US, "%d", order.loosePieces))
+            fields[3].setText(String.format(Locale.US, "%d", order.conversionRate))
+            fields[4].setText(plainDecimal(order.purchaseUnitCost))
+            fields[5].setText(plainDecimal(order.estimatedShippingFee))
+            fields[6].setText(plainDecimal(order.estimatedCustomsTax))
+            fields[7].setText(plainDecimal(order.estimatedInsuranceFee))
+            fields[8].setText(getString(R.string.code_inbound_default_bin))
         }
         orderSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit

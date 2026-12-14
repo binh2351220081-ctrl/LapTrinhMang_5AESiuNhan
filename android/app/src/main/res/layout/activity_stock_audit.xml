@@ -2,8 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/bg_light">
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -16,7 +15,7 @@
             android:id="@+id/btnAuditBack"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="← Quay lại Kho kệ"
+            android:text="@string/ui_quay_l_i_kho_k"
             android:textColor="@color/accent_gold"
             android:textSize="13sp"
             android:textStyle="bold"
@@ -25,7 +24,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="TV4 · KIỂM KÊ KHO MÙ (BLIND AUDIT)"
+            android:text="@string/ui_tv4_ki_m_k_kho_m_blind_audit"
             android:textColor="@color/accent_gold"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -34,7 +33,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Đối soát Serial thực tế theo Ngăn kệ"
+            android:text="@string/ui_i_so_t_serial_th_c_t_theo_ng_n_k"
             android:textColor="@color/white"
             android:textSize="19sp"
             android:textStyle="bold" />
@@ -53,7 +52,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Chọn khu vực / ngăn kệ kiểm kê:"
+                android:text="@string/ui_ch_n_khu_v_c_ng_n_k_ki_m_k"
                 android:textColor="@color/text_primary"
                 android:textStyle="bold"
                 android:layout_marginBottom="6dp" />
@@ -67,7 +66,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Danh sách mã Serial quét thực tế (mỗi dòng 1 mã):"
+                android:text="@string/ui_danh_s_ch_m_serial_qu_t_th_c_t_m"
                 android:textColor="@color/text_primary"
                 android:textStyle="bold"
                 android:layout_marginBottom="6dp" />
@@ -78,7 +77,8 @@
                 android:layout_height="120dp"
                 android:background="@drawable/bg_search_input"
                 android:gravity="top"
-                android:hint="VD: RLX-SUB-2026-001"
+                android:hint="@string/ui_vd_rlx_sub_2026_001"
+                android:importantForAutofill="no"
                 android:inputType="textMultiLine"
                 android:padding="10dp"
                 android:textSize="13sp"
@@ -89,7 +89,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:backgroundTint="@color/primary"
-                android:text="Thực hiện đối soát kiểm kê"
+                android:text="@string/ui_th_c_hi_n_i_so_t_ki_m_k"
                 android:textColor="@color/white"
                 android:textAllCaps="false" />
 
@@ -102,7 +102,7 @@
                 android:padding="14dp"
                 android:textSize="14sp"
                 android:textColor="@color/text_primary"
-                android:text="Kết quả đối soát sẽ hiển thị tại đây..." />
+                android:text="@string/ui_k_t_qu_i_so_t_s_hi_n_th_t_i_y" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

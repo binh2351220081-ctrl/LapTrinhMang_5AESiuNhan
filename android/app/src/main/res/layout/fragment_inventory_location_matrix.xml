@@ -2,8 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="16dp"
-    android:background="@color/bg_light">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,7 +12,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Sơ Đồ Kệ Kho (Bin Matrix)"
+            android:text="@string/ui_s_k_kho_bin_matrix"
             android:textSize="18sp"
             android:textStyle="bold"
             android:textColor="@color/primary"
@@ -22,7 +21,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🟢 Trống  •  🟡 Đang chứa hàng  •  🔴 Gần đầy / Đầy (Chạm vào ô để xem &amp; điều chuyển)"
+            android:text="@string/ui_tr_ng_ang_ch_a_h_ng_g_n_y_y_ch_m"
             android:textSize="12sp"
             android:textColor="@color/text_secondary"
             android:layout_marginBottom="14dp"/>
@@ -30,7 +29,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Khu Vực K1: Đồng hồ Thể Thao (Rolex, Omega, Tudor)"
+            android:text="@string/ui_khu_v_c_k1_ng_h_th_thao_rolex_om"
             android:textStyle="bold"
             android:textColor="@color/text_primary"
             android:layout_marginBottom="8dp"/>
@@ -45,7 +44,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Khu Vực Két VIP &amp; K2: Dress Watch (Patek, AP, Cartier)"
+            android:text="@string/ui_khu_v_c_k_t_vip_k2_dress_watch_p"
             android:textStyle="bold"
             android:textColor="@color/text_primary"
             android:layout_marginBottom="8dp"/>

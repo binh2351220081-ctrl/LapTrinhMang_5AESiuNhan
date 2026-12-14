@@ -31,7 +31,7 @@
                     android:id="@+id/tvUserIcon"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="👑"
+                    android:text="@string/ui_text"
                     android:textSize="20sp" />
 
                 <LinearLayout
@@ -45,7 +45,7 @@
                         android:id="@+id/tvUserFullName"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Phan Bá Hải Bình"
+                        android:text="@string/ui_phan_b_h_i_b_nh"
                         android:textColor="@color/primary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -69,9 +69,9 @@
                     android:paddingTop="3dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="3dp"
-                    android:text="SYSTEM_ADMIN"
+                    android:text="@string/ui_system_admin"
                     android:textColor="@color/text_gold"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -86,7 +86,7 @@
                 android:id="@+id/tvUserDepartment"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="🏢 Ban Giám Đốc Kho &amp; Quản Trị Hệ Thống (TV1)"
+                android:text="@string/ui_ban_gi_m_c_kho_qu_n_tr_h_th_ng_t"
                 android:textColor="@color/text_primary"
                 android:textSize="11sp" />
 
@@ -95,9 +95,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="✉️ binh_2351220081@dau.edu.vn"
+                android:text="@string/ui_binh_2351220081_dau_edu_vn"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -115,7 +115,7 @@
                     android:paddingTop="4dp"
                     android:paddingEnd="10dp"
                     android:paddingBottom="4dp"
-                    android:text="✏️ Đổi Gmail / Sửa Hồ Sơ"
+                    android:text="@string/ui_i_gmail_s_a_h_s"
                     android:textColor="@color/text_gold"
                     android:textSize="11sp"
                     android:textStyle="bold" />

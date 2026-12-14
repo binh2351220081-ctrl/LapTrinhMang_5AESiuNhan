@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.example.chronovaultwms.R
 import com.example.chronovaultwms.databinding.ItemInboundReceiptBinding
 
 class InboundReceiptAdapter(
@@ -23,7 +24,7 @@ class InboundReceiptAdapter(
         val item = items[position]
         val count = scanCounts[item.receiptCode] ?: 0
         with(holder.binding) {
-            tvInboundReceiptCode.text = "${item.receiptCode} · ${item.invoiceNumber}"
+            tvInboundReceiptCode.text = root.context.getString(R.string.code_inbound_receipt_code, item.receiptCode, item.invoiceNumber)
             tvInboundReceiptStatus.text = if (item.status == "APPROVED") "ĐÃ DUYỆT" else "NHÁP"
             tvInboundReceiptStatus.setTextColor(if (item.status == "APPROVED") 0xff137a55.toInt() else 0xffa56800.toInt())
             tvInboundReceiptDetails.text = listOf(
@@ -32,7 +33,7 @@ class InboundReceiptAdapter(
                 "PO: ${item.purchaseOrderNumber.ifBlank { "—" }} · SKU ${item.productCode} · ${item.expectedPieces} chiếc (${item.boxes} thùng × ${item.conversionRate} + ${item.loosePieces} lẻ)",
                 "Vị trí: ${item.warehouseLocation}"
             ).joinToString("\n")
-            tvInboundReceiptScans.text = "Serial đã quét: $count / ${item.expectedPieces}"
+            tvInboundReceiptScans.text = root.context.getString(R.string.code_inbound_scanned_serials, count, item.expectedPieces)
             btnInboundScan.visibility = if (item.status == "DRAFT") View.VISIBLE else View.GONE
             btnInboundApprove.visibility = if (item.status == "DRAFT") View.VISIBLE else View.GONE
             val sameMaker = item.createdBy.isNotBlank() && item.createdBy.equals(approverName, ignoreCase = true)
@@ -50,8 +51,10 @@ class InboundReceiptAdapter(
     }
 
     fun submit(newItems: List<InboundReceiptEntity>, counts: Map<String, Int>) {
+        val oldSize = items.size
         items = newItems
         scanCounts = counts
-        notifyDataSetChanged()
+        if (oldSize > 0) notifyItemRangeRemoved(0, oldSize)
+        if (items.isNotEmpty()) notifyItemRangeInserted(0, items.size)
     }
 }

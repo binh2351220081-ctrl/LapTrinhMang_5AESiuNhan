@@ -33,7 +33,7 @@ class StockAuditActivity : AppCompatActivity() {
 
         val bins = listOf("K1-A02", "K1-A01", "K1-A03", "VIP-02", "VIP-01", "K2-A01")
         spinnerBin.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, bins)
-        edtScanned.setText("RLX-SUB-2026-001\nRLX-SUB-2026-004\nSURPLUS-999")
+        edtScanned.setText(getString(R.string.code_audit_sample_serials))
 
         btnStartAudit.setOnClickListener {
             val targetBin = bins[spinnerBin.selectedItemPosition]
@@ -46,18 +46,20 @@ class StockAuditActivity : AppCompatActivity() {
         }
 
         viewModel.auditResult.observe(this) { result ->
-            txtAuditSummary.text = """
-                📊 KẾT QUẢ ĐỐI SOÁT NGĂN KỆ ${result.targetBin}
-                ──────────────────────────
-                ✅ Khớp sổ sách: ${result.matched.size} chiếc
-                ${if (result.matched.isNotEmpty()) "   • " + result.matched.joinToString("\n   • ") else "   (Không có)"}
-
-                ⚠️ Thừa thực tế (Surplus): ${result.surplus.size} chiếc
-                ${if (result.surplus.isNotEmpty()) "   • " + result.surplus.joinToString("\n   • ") else "   (Không có)"}
-
-                ❌ Thiếu so với sổ sách (Deficit): ${result.deficit.size} chiếc
-                ${if (result.deficit.isNotEmpty()) "   • " + result.deficit.joinToString("\n   • ") else "   (Không có)"}
-            """.trimIndent()
+            val noneLabel = getString(R.string.code_audit_none)
+            fun formatLines(items: List<String>) =
+                if (items.isNotEmpty()) "   • " + items.joinToString("\n   • ") else noneLabel
+            txtAuditSummary.text = resources.getQuantityString(
+                R.plurals.code_audit_summary,
+                result.matched.size,
+                result.targetBin,
+                result.matched.size,
+                formatLines(result.matched),
+                result.surplus.size,
+                formatLines(result.surplus),
+                result.deficit.size,
+                formatLines(result.deficit)
+            )
         }
     }
 }
