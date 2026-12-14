@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
 import com.example.chronovaultwms.core.database.OutboundMigrations
+import com.example.chronovaultwms.inbound.InboundMigrations
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -37,7 +38,11 @@ class OutboundMigrationInstrumentedTest {
             old.version = 5
         }
         val migrated = Room.databaseBuilder(context, ChronoVaultDatabase::class.java, name)
-            .addMigrations(OutboundMigrations.MIGRATION_5_6).build()
+            .addMigrations(
+                OutboundMigrations.MIGRATION_5_6,
+                InboundMigrations.MIGRATION_6_7,
+                InboundMigrations.MIGRATION_7_8
+            ).build()
         try {
             // The first DAO access executes Room's actual migration and full schema validation.
             val product = migrated.productDao().getProductByCode("OLD-SKU")!!
