@@ -89,6 +89,26 @@ object WarehouseEventSyncManager {
         }
     }
 
+    /** Đẩy ngay toàn bộ hàng đợi sự kiện đang chờ (TV3 hoặc các phân hệ khác) qua TCP Socket. */
+    fun flushPending(context: Context) {
+        val appContext = context.applicationContext
+        syncScope.launch {
+            runCatching {
+                val cfg = readSocketConfig(appContext) ?: return@runCatching
+                val dao = ChronoVaultDatabase.getInstance(appContext).outboundWorkflowDao()
+                val queue = object : OutboundSyncQueue {
+                    override suspend fun pending() = dao.pendingEvents()
+                    override suspend fun acknowledge(eventId: String, timestamp: String) =
+                        dao.markSynced(eventId, timestamp)
+                    override suspend fun fail(eventId: String, message: String) =
+                        dao.markFailed(eventId, message)
+                    override suspend fun count() = dao.pendingCount()
+                }
+                OutboundNetworkClient.syncPending(queue, cfg)
+            }
+        }
+    }
+
     /** Truyền trực tiếp tệp báo cáo nhị phân (CSV) qua TCP Socket (UPLOAD_FILE) lên Server. */
     fun uploadReportFile(
         context: Context,

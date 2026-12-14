@@ -114,6 +114,7 @@ class OutboundOrderFragment : Fragment() {
                 val result = event.result ?: return@observe
                 pending.remove(event.requestId)?.invoke(result)
                 result.message?.let { notify(it) }
+                com.example.chronovaultwms.core.network.WarehouseEventSyncManager.flushPending(requireContext())
             }
         }
         selectTab(false)
