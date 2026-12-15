@@ -1,6 +1,7 @@
 package com.example.chronovaultwms.inventory
 
 import android.os.Bundle
+import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -8,6 +9,8 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.example.chronovaultwms.R
 import com.example.chronovaultwms.core.auth.SessionManager
 
@@ -19,6 +22,21 @@ class StockAuditActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_stock_audit)
+
+        val root = findViewById<View>(R.id.auditRoot)
+        val header = findViewById<View>(R.id.auditHeader)
+        val baseHeaderTop = header.paddingTop
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            header.setPadding(
+                header.paddingLeft,
+                baseHeaderTop + systemBars.top,
+                header.paddingRight,
+                header.paddingBottom
+            )
+            view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom)
+            insets
+        }
 
         sessionManager = SessionManager(this)
         val actorName = sessionManager.getFullName() ?: "Võ Công Tâm"
