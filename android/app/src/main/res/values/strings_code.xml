@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="code_activity_detail">%1$s\nNguồn: %2$s</string>
+    <plurals name="code_top_product_metric">
+        <item quantity="other">%1$d chiếc\n%2$s</item>
+    </plurals>
+    <string name="code_dashboard_period">Tổng hợp doanh thu, tồn kho và hiệu quả vận hành</string>
+    <plurals name="code_stock_pieces">
+        <item quantity="other">%1$d chiếc</item>
+    </plurals>
+    <string name="code_dealer_detail">%1$s • %2$s\n%3$s\nLiên hệ: %4$s • %5$s</string>
+    <string name="code_inbound_receipt_code">%1$s · %2$s</string>
+    <string name="code_inbound_scanned_serials">Serial đã quét: %1$d / %2$d</string>
+    <string name="code_inbound_default_bin">K1-A01</string>
+    <string name="code_session_dot">%1$s · %2$s</string>
+    <string name="code_inv_serial_info">Serial: %1$s • SKU: %2$s\nVị trí: %3$s</string>
+    <string name="code_inv_sku_location">SKU: %1$s • Vị trí: %2$s</string>
+    <string name="code_inv_tap_quality">Chạm để chuyển trạng thái chất lượng</string>
+    <plurals name="code_bin_cell_label">
+        <item quantity="other">%1$s\n(%2$d chiếc)</item>
+    </plurals>
+    <string name="code_outbound_order_title">%1$s • %2$s</string>
+    <plurals name="code_outbound_order_detail">
+        <item quantity="other">%1$s\n%2$s • %3$d chiếc\nLập: %4$s • %5$s</item>
+    </plurals>
+    <string name="code_outbound_kpi_total">%1$d lệnh</string>
+    <string name="code_outbound_kpi_completed">%1$d đã xuất</string>
+    <plurals name="code_outbound_kpi_reserved">
+        <item quantity="other">%1$d giữ chỗ</item>
+    </plurals>
+    <string name="code_outbound_session">%1$s • %2$s</string>
+    <string name="code_outbound_not_logged_in">Chưa đăng nhập</string>
+    <string name="code_outbound_credit_status">Hạn mức: %1$s đ · Dư nợ: %2$s đ (Đang cam kết: %3$s đ · Hạng %4$s - CK %5$d%%)</string>
+    <string name="code_outbound_credit_alert">⚠️ CẢNH BÁO VƯỢT HẠN MỨC CÔNG NỢ (TC-01):\nDư nợ dự kiến: %1$s đ &gt; Hạn mức %2$s đ\nVượt hạn mức: %3$s đ (Sẽ bị chặn khi duyệt đơn)</string>
+    <string name="code_outbound_credit_ok">✓ Hạn mức tín dụng an toàn: Dư nợ dự kiến %1$s đ / %2$s đ</string>
+    <plurals name="code_outbound_scan_progress">
+        <item quantity="other">Đã quét %1$d/%2$d Serial\n%3$s</item>
+    </plurals>
+    <string name="code_sync_intro">Kết nối TCP Socket thuần tới Server (không dùng HTTP/API).</string>
+    <string name="code_sync_default_msg">Kiem tra ket noi tu %1$s</string>
+    <string name="code_sync_btn_ping">Kiểm tra Socket (Ping)</string>
+    <string name="code_sync_btn_string">Gửi gói tin Chuỗi</string>
+    <string name="code_sync_btn_file">Gửi gói tin File (.csv)</string>
+    <string name="code_sync_saved_for">Đã lưu cấu hình Socket cho %1$s.</string>
+    <string name="code_sync_connecting">Đang kết nối TCP Socket…</string>
+    <string name="code_sync_err_ping">Lỗi Socket: %1$s</string>
+    <string name="code_sync_err_empty_string">Vui lòng nhập chuỗi cần gửi.</string>
+    <string name="code_sync_sending_string">Đang gửi gói tin chuỗi qua TCP Socket…</string>
+    <string name="code_sync_err_string">Lỗi gửi chuỗi: %1$s</string>
+    <string name="code_sync_sending_file">Đang đóng gói và gửi file CSV xuất kho qua TCP Socket…</string>
+    <string name="code_sync_err_file">Lỗi gửi file: %1$s</string>
+    <string name="code_sync_syncing_events">Đang đồng bộ hàng đợi sự kiện qua TCP Socket…</string>
+    <string name="code_sync_events_result">Đã gửi: %1$d • Còn chờ: %2$d%3$s</string>
+    <string name="code_sync_events_failed">Chưa đồng bộ: %1$s</string>
+    <string name="code_sync_pending_prompt">Có %1$d sự kiện chờ gửi qua TCP Socket%2$s.\nNhập IP + Port Server (mặc định 9090) rồi bấm Ping / Gửi chuỗi / Gửi file.</string>
+    <string name="code_sync_pending_read_err">Không đọc được trạng thái hàng đợi đồng bộ cục bộ.</string>
+    <string name="code_product_sku">Mã SKU: %1$s</string>
+    <string name="code_product_specs">%1$s • %2$s • %3$s</string>
+    <string name="code_product_price">%1$s ₫</string>
+    <plurals name="code_product_stock_badge">
+        <item quantity="other">Tồn: %1$d chiếc</item>
+    </plurals>
+    <plurals name="code_product_total_count">
+        <item quantity="other">Tổng danh mục: %1$d mẫu đồng hồ</item>
+    </plurals>
+    <string name="code_product_search_count">Tìm thấy: %1$d kết quả</string>
+    <string name="code_product_logged_in_user">👤 %1$s (%2$s) • ✏️ Đổi Gmail</string>
+    <string name="code_user_handle_id">\@%1$s • Mã %2$s</string>
+    <string name="code_with_building">🏢 %1$s</string>
+    <string name="code_with_mail">✉️ %1$s</string>
+    <string name="code_log_address">Địa chỉ: %1$s</string>
+    <string name="code_edit_user_subtitle">Tài khoản: @%1$s (%2$s) • Mã %3$s</string>
+    <string name="code_timeline_sku">Mã SKU: %1$s • %2$s</string>
+    <string name="code_serial_in_stock">IN_STOCK (Đang lưu kho)</string>
+    <string name="code_serial_allocated">ALLOCATED (Đã khóa giữ chỗ)</string>
+    <string name="code_serial_other_status">%1$s (Đã bàn giao)</string>
+    <string name="code_serial_location">📍 Vị trí kệ: %1$s</string>
+    <string name="code_serial_cost">💰 Giá vốn đích danh: %1$s ₫ (gồm thuế + BH)</string>
+    <string name="code_serial_qc">🛡️ Thẩm định QC: %1$s</string>
+    <string name="code_report_from">Từ %1$s</string>
+    <string name="code_report_to">Đến %1$s</string>
+    <string name="code_audit_sample_serials" tools:ignore="TypographyDashes">RLX-SUB-2026-001\nRLX-SUB-2026-004\nSURPLUS-999</string>
+    <plurals name="code_audit_summary">
+        <item quantity="other">📊 KẾT QUẢ ĐỐI SOÁT NGĂN KỆ %1$s\n──────────────────────────\n✅ Khớp sổ sách: %2$d chiếc\n%3$s\n\n⚠️ Thừa thực tế (Surplus): %4$d chiếc\n%5$s\n\n❌ Thiếu so với sổ sách (Deficit): %6$d chiếc\n%7$s</item>
+    </plurals>
+    <string name="code_audit_none">\u0020\u0020\u0020(Không có)</string>
+    <string name="code_inventory_session">👤 %1$s (%2$s)</string>
+</resources>

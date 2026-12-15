@@ -3,8 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="12dp"
-    android:background="@color/bg_light">
+    android:padding="12dp">
 
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabLayoutQuality"
@@ -19,7 +18,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:padding="20dp"
-        android:text="Không có đồng hồ nào ở nhóm trạng thái này."
+        android:text="@string/ui_kh_ng_c_ng_h_n_o_nh_m_tr_ng_th_i"
         android:textColor="@color/text_secondary"
         android:visibility="gone" />
 

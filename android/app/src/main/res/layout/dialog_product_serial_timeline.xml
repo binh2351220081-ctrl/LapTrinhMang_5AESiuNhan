@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/card_bg"
-    android:padding="20dp">
+    android:padding="20dp"
+    tools:ignore="Overdraw">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,7 +17,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🔍 TRA CỨU VÒNG ĐỜI SERIAL NUMBER"
+            android:text="@string/ui_tra_c_u_v_ng_i_serial_number"
             android:textColor="@color/primary"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -25,7 +27,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Rolex Submariner Date 41mm"
+            android:text="@string/ui_rolex_submariner_date_41mm"
             android:textColor="@color/text_gold"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -35,7 +37,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="14dp"
-            android:text="Mã SKU: RLX-126610LN"
+            android:text="@string/ui_m_sku_rlx_126610ln"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
@@ -45,13 +47,13 @@
             style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp"
-            android:hint="Chọn số Serial định danh">
+            android:layout_marginBottom="14dp">
 
             <AutoCompleteTextView
                 android:id="@+id/actvSerialSelector"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:hint="@string/ui_ch_n_s_serial_nh_danh"
                 android:inputType="none" />
         </com.google.android.material.textfield.TextInputLayout>
 
@@ -83,7 +85,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Trạng thái vòng đời:"
+                        android:text="@string/ui_tr_ng_th_i_v_ng_i"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
@@ -97,7 +99,7 @@
                         android:paddingTop="3dp"
                         android:paddingEnd="10dp"
                         android:paddingBottom="3dp"
-                        android:text="IN_STOCK (Lưu kho)"
+                        android:text="@string/ui_in_stock_l_u_kho"
                         android:textColor="@color/badge_stock_text"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -115,7 +117,7 @@
                     android:id="@+id/tvSerialLocation"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="📍 Vị trí kệ: Két Sắt VIP-01 (Kho A)"
+                    android:text="@string/ui_v_tr_k_k_t_s_t_vip_01_kho_a"
                     android:textColor="@color/primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -126,7 +128,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="💰 Giá vốn đích danh: 285.000.000 ₫ (gồm thuế + BH)"
+                    android:text="@string/ui_gi_v_n_ch_danh_285_000_000_g_m_t"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp" />
 
@@ -136,7 +138,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="🛡️ Thẩm định: Chuẩn COSC (+1s/ngày), Thẻ NFC 5 năm"
+                    android:text="@string/ui_th_m_nh_chu_n_cosc_1s_ng_y_th_nf"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -147,7 +149,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            android:text="TIMELINE TRUY VẾT LỊCH SỬ VẬN HÀNH"
+            android:text="@string/ui_timeline_truy_v_t_l_ch_s_v_n_h_n"
             android:textColor="@color/primary"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -166,7 +168,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="ĐÓNG HỘP THOẠI"
+            android:text="@string/ui_ng_h_p_tho_i"
             android:textColor="@color/primary"
             app:cornerRadius="8dp"
             app:strokeColor="@color/border_color" />

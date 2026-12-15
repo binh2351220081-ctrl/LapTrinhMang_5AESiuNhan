@@ -8,6 +8,7 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
@@ -46,11 +47,21 @@ object ChronoVaultSocketClient {
     const val PKT_FILE_UPLOAD: Byte = 0x04
     const val PKT_RESPONSE: Byte = 0x10
 
+    private class PersistentConnection(
+        val socket: Socket,
+        val endpoint: SocketEndpoint,
+        val input: DataInputStream = DataInputStream(BufferedInputStream(socket.getInputStream())),
+        val output: DataOutputStream = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+    )
+
     private const val MAX_HEADER_BYTES = 16 * 1024 * 1024
     private const val MAX_CLIENT_RESPONSE_HEADER_BYTES = 1 * 1024 * 1024
     private const val MAX_PAYLOAD_BYTES = 50L * 1024L * 1024L
     private val logger = Logger.getLogger("ChronoVaultSocketClient")
     private val gson = Gson()
+    private val ioLock = Any()
+    private val refLock = Any()
+    @Volatile private var persistentConn: PersistentConnection? = null
 
     fun parseEndpoint(rawHost: String, rawPort: Int? = null): SocketEndpoint {
         val trimmed = rawHost.trim()
@@ -197,7 +208,6 @@ object ChronoVaultSocketClient {
     }
 
     fun sendKeepAlive(
-        socket: Socket,
         endpoint: SocketEndpoint,
         token: String,
         actorName: String,
@@ -214,7 +224,65 @@ object ChronoVaultSocketClient {
                 "role" to role.trim()
             )
         )
-        return sendFrameOnSocket(socket, endpoint, PKT_PING, header)
+        return exchange(endpoint, PKT_PING, header)
+    }
+
+    /** Đóng sạch kết nối TCP Socket dùng chung khi đăng xuất, thoát app hoặc đổi máy chủ. */
+    fun closePersistentConnection() {
+        val conn = synchronized(refLock) {
+            persistentConn.also { persistentConn = null }
+        }
+        if (conn != null) {
+            runCatching { conn.socket.close() }
+        }
+    }
+
+    private fun closeIfSame(target: PersistentConnection) {
+        val toClose = synchronized(refLock) {
+            if (persistentConn === target) {
+                persistentConn = null
+                target
+            } else {
+                null
+            }
+        }
+        if (toClose != null) {
+            runCatching { toClose.socket.close() }
+        }
+    }
+
+    private fun openOrReuseConnection(
+        endpoint: SocketEndpoint,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int
+    ): Pair<PersistentConnection, Boolean> {
+        val existing = synchronized(refLock) { persistentConn }
+        if (existing != null &&
+            existing.endpoint == endpoint &&
+            existing.socket.isConnected &&
+            !existing.socket.isClosed &&
+            !existing.socket.isInputShutdown &&
+            !existing.socket.isOutputShutdown
+        ) {
+            runCatching { existing.socket.soTimeout = readTimeoutMs }
+            return existing to true
+        }
+        if (existing != null) {
+            closeIfSame(existing)
+        }
+        val socket = Socket().apply {
+            keepAlive = true
+            connect(InetSocketAddress(endpoint.host, endpoint.port), connectTimeoutMs)
+            soTimeout = readTimeoutMs
+        }
+        val created = PersistentConnection(socket, endpoint)
+        synchronized(refLock) {
+            persistentConn?.let { stale ->
+                if (stale !== created) runCatching { stale.socket.close() }
+            }
+            persistentConn = created
+        }
+        return created to false
     }
 
     private fun exchange(
@@ -224,11 +292,23 @@ object ChronoVaultSocketClient {
         payloadBytes: ByteArray = ByteArray(0),
         connectTimeoutMs: Int = 5000,
         readTimeoutMs: Int = 10000
-    ): SocketServerResponse {
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress(endpoint.host, endpoint.port), connectTimeoutMs)
-            socket.soTimeout = readTimeoutMs
-            return sendFrameOnSocket(socket, endpoint, packetType, headerJson, payloadBytes)
+    ): SocketServerResponse = synchronized(ioLock) {
+        val (conn, reusedExisting) = openOrReuseConnection(endpoint, connectTimeoutMs, readTimeoutMs)
+        try {
+            sendFrameOnStreams(conn.input, conn.output, endpoint, packetType, headerJson, payloadBytes)
+        } catch (e: IOException) {
+            closeIfSame(conn)
+            if (!reusedExisting) throw e
+            val (freshConn, _) = openOrReuseConnection(endpoint, connectTimeoutMs, readTimeoutMs)
+            try {
+                sendFrameOnStreams(freshConn.input, freshConn.output, endpoint, packetType, headerJson, payloadBytes)
+            } catch (retryErr: IOException) {
+                closeIfSame(freshConn)
+                throw retryErr
+            }
+        } catch (e: IllegalStateException) {
+            closeIfSame(conn)
+            throw e
         }
     }
 
@@ -239,11 +319,23 @@ object ChronoVaultSocketClient {
         headerJson: String,
         payloadBytes: ByteArray = ByteArray(0)
     ): SocketServerResponse {
+        val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+        val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+        return sendFrameOnStreams(input, out, endpoint, packetType, headerJson, payloadBytes)
+    }
+
+    private fun sendFrameOnStreams(
+        input: DataInputStream,
+        out: DataOutputStream,
+        endpoint: SocketEndpoint,
+        packetType: Byte,
+        headerJson: String,
+        payloadBytes: ByteArray = ByteArray(0)
+    ): SocketServerResponse {
         val headerBytes = headerJson.toByteArray(Charsets.UTF_8)
         require(headerBytes.size in 1..MAX_HEADER_BYTES) { "Kích thước header gói tin không hợp lệ." }
         require(payloadBytes.size.toLong() <= MAX_PAYLOAD_BYTES) { "Kích thước dữ liệu vượt quá giới hạn 50MB." }
 
-        val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
         out.write(MAGIC)
         out.writeByte(packetType.toInt())
         out.writeInt(headerBytes.size)
@@ -254,7 +346,6 @@ object ChronoVaultSocketClient {
         }
         out.flush()
 
-        val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
         val magicBuf = ByteArray(4)
         input.readFully(magicBuf)
         check(magicBuf.contentEquals(MAGIC)) { "Phản hồi không đúng định dạng giao thức CVLT Socket." }

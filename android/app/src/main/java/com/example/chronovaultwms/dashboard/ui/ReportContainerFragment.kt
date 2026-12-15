@@ -70,8 +70,8 @@ class ReportContainerFragment : Fragment() {
     }
 
     private fun render(state: ReportUiState) = with(binding) {
-        btnFromDate.text = "Từ ${state.range.from.format(dateFormatter)}"
-        btnToDate.text = "Đến ${state.range.to.format(dateFormatter)}"
+        btnFromDate.text = getString(R.string.code_report_from, state.range.from.format(dateFormatter))
+        btnToDate.text = getString(R.string.code_report_to, state.range.to.format(dateFormatter))
         reportTypeDropdown.setText(state.selectedType.displayName, false)
         btnExportCsv.isEnabled = !state.loading && state.report != null
         btnPrint.isEnabled = !state.loading && state.report != null

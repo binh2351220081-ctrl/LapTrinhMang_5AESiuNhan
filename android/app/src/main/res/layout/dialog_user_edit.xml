@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/card_bg"
-    android:padding="20dp">
+    android:padding="20dp"
+    tools:ignore="Overdraw">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,7 +17,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="✏️ CẬP NHẬT HỒ SƠ TÀI KHOẢN"
+            android:text="@string/ui_c_p_nh_t_h_s_t_i_kho_n"
             android:textColor="@color/primary"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -26,7 +28,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:layout_marginBottom="16dp"
-            android:text="Thay đổi địa chỉ Gmail, họ tên hoặc mật khẩu người dùng"
+            android:text="@string/ui_thay_i_a_ch_gmail_h_t_n_ho_c_m_t"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
@@ -37,7 +39,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            android:hint="Họ và tên">
+            android:hint="@string/ui_h_v_t_n">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etEditFullName"
@@ -53,7 +55,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            android:hint="Địa chỉ Gmail / Email mới">
+            android:hint="@string/ui_a_ch_gmail_email_m_i">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etEditEmail"
@@ -69,7 +71,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            android:hint="Phòng ban / Chức danh">
+            android:hint="@string/ui_ph_ng_ban_ch_c_danh">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etEditDepartment"
@@ -85,7 +87,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="20dp"
-            android:hint="Mật khẩu mới (bỏ trống nếu giữ nguyên)"
+            android:hint="@string/ui_m_t_kh_u_m_i_b_tr_ng_n_u_gi_nguy"
             app:passwordToggleEnabled="true">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -108,7 +110,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="10dp"
-                android:text="HỦY BỎ"
+                android:text="@string/ui_h_y_b"
                 android:textColor="@color/text_secondary" />
 
             <com.google.android.material.button.MaterialButton
@@ -116,7 +118,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:backgroundTint="@color/accent_gold"
-                android:text="LƯU THAY ĐỔI"
+                android:text="@string/ui_l_u_thay_i"
                 android:textColor="@color/primary"
                 android:textStyle="bold"
                 app:cornerRadius="8dp" />

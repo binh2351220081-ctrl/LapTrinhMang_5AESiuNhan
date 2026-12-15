@@ -107,9 +107,10 @@ class OutboundOrderFragment : Fragment() {
         }
         model.state.observe(viewLifecycleOwner) { data ->
             state = data
-            binding.tvKpiTotalOrders.text = "${data.orders.size} lệnh"
-            binding.tvKpiCompletedOrders.text = "${data.orders.count { it.status == "COMPLETED" }} đã xuất"
-            binding.tvKpiReservedItems.text = "${data.orders.filter { it.status in setOf("RESERVED", "PACKING") }.sumOf { it.convertedQuantity }} giữ chỗ"
+            binding.tvKpiTotalOrders.text = getString(R.string.code_outbound_kpi_total, data.orders.size)
+            binding.tvKpiCompletedOrders.text = getString(R.string.code_outbound_kpi_completed, data.orders.count { it.status == "COMPLETED" })
+            val reservedCount = data.orders.filter { it.status in setOf("RESERVED", "PACKING") }.sumOf { it.convertedQuantity }
+            binding.tvKpiReservedItems.text = resources.getQuantityString(R.plurals.code_outbound_kpi_reserved, reservedCount, reservedCount)
             renderList()
         }
         model.busy.observe(viewLifecycleOwner) { busy ->
@@ -173,7 +174,11 @@ class OutboundOrderFragment : Fragment() {
     private fun renderList() {
         val ui = _binding ?: return
         val data = state ?: return
-        ui.tvSessionOutbound.text = "${session.getFullName().orEmpty().ifBlank { "Chưa đăng nhập" }} • ${roleLabel(session.getRole().orEmpty())}"
+        ui.tvSessionOutbound.text = getString(
+            R.string.code_outbound_session,
+            session.getFullName().orEmpty().ifBlank { getString(R.string.code_outbound_not_logged_in) },
+            roleLabel(session.getRole().orEmpty())
+        )
         val query = normalizeSearch(ui.etOutboundSearch.text.toString())
         val status = statusCodes.getOrNull(ui.spOutboundStatus.selectedItemPosition).orEmpty()
         val size = if (showingUnits) {
@@ -318,7 +323,7 @@ class OutboundOrderFragment : Fragment() {
             val selected = products[product.selectedItemPosition.coerceAtLeast(0)]
             val item = (state ?: data).products.firstOrNull { it.productCode == selected.productCode } ?: selected
             val available = (state ?: data).serials.count { it.productCode == item.productCode && it.status == "IN_STOCK" && it.allocatedOrderCode == null }
-            productHint.text = getString(R.string.outbound_trade_available, available, item.conversionRate, item.minDispatchQuantity)
+            productHint.text = resources.getQuantityString(R.plurals.outbound_trade_available, available, available, item.conversionRate, item.minDispatchQuantity)
         }
         product.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, child: View?, position: Int, id: Long) = updateProductHint()
@@ -342,7 +347,14 @@ class OutboundOrderFragment : Fragment() {
             val safeDebt = d.currentDebt.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
             val safeLimit = d.creditLimit.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
             val rawDiscount = d.discountPercent.takeIf { it.isFinite() }?.coerceIn(0.0, 0.5) ?: 0.0
-            creditStatus.text = "Hạn mức: ${money.format(safeLimit)} đ · Dư nợ: ${money.format(safeDebt)} đ (Đang cam kết: ${money.format(committed)} đ · Hạng ${d.tier} - CK ${(rawDiscount * 100).toInt()}%)"
+            creditStatus.text = getString(
+                R.string.code_outbound_credit_status,
+                money.format(safeLimit),
+                money.format(safeDebt),
+                money.format(committed),
+                d.tier,
+                (rawDiscount * 100).toInt()
+            )
             basket.text = titles.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\n").ifBlank { "Chưa có mặt hàng." }
             val totalOrderEst = lines.sumOf { line ->
                 val p = live.products.find { it.productCode == line.productCode } ?: return@sumOf 0.0
@@ -357,11 +369,20 @@ class OutboundOrderFragment : Fragment() {
             if (lines.isNotEmpty() && custody.isOverCustodyLimit) {
                 creditAlert.visibility = View.VISIBLE
                 creditAlert.setTextColor(Color.RED)
-                creditAlert.text = "⚠️ CẢNH BÁO VƯỢT HẠN MỨC CÔNG NỢ (TC-01):\nDư nợ dự kiến: ${money.format(custody.projectedCustody)} đ > Hạn mức ${money.format(safeLimit)} đ\nVượt hạn mức: ${money.format(custody.excessCustodyAmount)} đ (Sẽ bị chặn khi duyệt đơn)"
+                creditAlert.text = getString(
+                    R.string.code_outbound_credit_alert,
+                    money.format(custody.projectedCustody),
+                    money.format(safeLimit),
+                    money.format(custody.excessCustodyAmount)
+                )
             } else if (lines.isNotEmpty()) {
                 creditAlert.visibility = View.VISIBLE
                 creditAlert.setTextColor(Color.rgb(22, 163, 74))
-                creditAlert.text = "✓ Hạn mức tín dụng an toàn: Dư nợ dự kiến ${money.format(custody.projectedCustody)} đ / ${money.format(safeLimit)} đ"
+                creditAlert.text = getString(
+                    R.string.code_outbound_credit_ok,
+                    money.format(custody.projectedCustody),
+                    money.format(safeLimit)
+                )
             } else {
                 creditAlert.visibility = View.GONE
             }
@@ -668,7 +689,13 @@ class OutboundOrderFragment : Fragment() {
         if (!canOperate()) form.label("Kết quả quét được lưu. Nhân viên kho/Thủ kho xác nhận thực xuất theo phân quyền.")
         lateinit var dialog: AlertDialog
         fun update() {
-            progress.text = "Đã quét ${scanned.size}/${picks.size} Serial\n" + scanned.joinToString("\n") { "✓ $it" }
+            progress.text = resources.getQuantityString(
+                R.plurals.code_outbound_scan_progress,
+                scanned.size,
+                scanned.size,
+                picks.size,
+                scanned.joinToString("\n") { "✓ $it" }
+            )
             val ready = canOperate() && scanned.size == picks.size && scanned.containsAll(picks.map { it.serialNumber })
             dialog.window?.decorView?.tag = if (ready) null else "NO_SUBMIT"
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = ready && model.busy.value != true
@@ -899,7 +926,7 @@ $serialListText
     private fun roleLabel(role: String) = when (role) { "OPERATIONS_STAFF" -> "Nhân viên kho"; "WAREHOUSE_MANAGER" -> "Thủ kho"; "STORE_OWNER" -> "Chủ kho"; "SYSTEM_ADMIN" -> "Quản trị hệ thống — xem"; "ACCOUNTANT" -> "Kế toán"; else -> "Chưa xác thực" }
 
     private inner class Form {
-        val root: View = layoutInflater.inflate(R.layout.dialog_outbound_form, null)
+        val root: View = layoutInflater.inflate(R.layout.dialog_outbound_form, view as? ViewGroup, false)
         private val fields = root.findViewById<LinearLayout>(R.id.outboundFormFields)
         fun group(): LinearLayout = LinearLayout(requireContext()).also { it.orientation = LinearLayout.VERTICAL; fields.addView(it) }
         fun label(text: String, bold: Boolean = false): TextView = TextView(requireContext()).also { it.text = text; it.textSize = 13f; it.setPadding(0, dp(8), 0, dp(5)); if (bold) it.setTypeface(it.typeface, Typeface.BOLD); fields.addView(it) }

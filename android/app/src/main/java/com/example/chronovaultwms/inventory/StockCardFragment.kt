@@ -68,8 +68,10 @@ class StockCardFragment : Fragment(R.layout.fragment_inventory_stock_card) {
         private var items: List<CardEntry> = emptyList()
 
         fun submit(list: List<CardEntry>) {
+            val oldSize = items.size
             items = list
-            notifyDataSetChanged()
+            if (oldSize > 0) notifyItemRangeRemoved(0, oldSize)
+            if (items.isNotEmpty()) notifyItemRangeInserted(0, items.size)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {

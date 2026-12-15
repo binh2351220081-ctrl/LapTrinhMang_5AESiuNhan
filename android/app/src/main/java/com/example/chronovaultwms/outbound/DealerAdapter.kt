@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.example.chronovaultwms.R
 import com.example.chronovaultwms.core.database.DealerEntity
 
 class DealerAdapter(
@@ -30,7 +31,14 @@ class DealerAdapter(
         val dealer = getItem(position)
         holder.title.text = dealer.name
         val rep = dealer.representative.ifBlank { "Chưa cập nhật" }
-        holder.detail.text = "${dealer.dealerId} • ${outboundUnitStatus(dealer.status)}\n${dealer.address}\nLiên hệ: $rep • ${dealer.phone}"
+        holder.detail.text = holder.itemView.context.getString(
+            R.string.code_dealer_detail,
+            dealer.dealerId,
+            outboundUnitStatus(dealer.status),
+            dealer.address,
+            rep,
+            dealer.phone
+        )
     }
 
     class Holder(row: LinearLayout, onTap: (Int) -> Unit) : RecyclerView.ViewHolder(row) {

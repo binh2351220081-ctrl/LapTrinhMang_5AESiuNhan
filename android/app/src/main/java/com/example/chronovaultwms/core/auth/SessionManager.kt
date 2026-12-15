@@ -2,6 +2,7 @@ package com.example.chronovaultwms.core.auth
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 class SessionManager(context: Context) {
     private val prefs: SharedPreferences =
@@ -18,14 +19,13 @@ class SessionManager(context: Context) {
     }
 
     fun saveSession(token: String, userId: String, fullName: String, role: String, username: String = "") {
-        prefs.edit().apply {
+        prefs.edit {
             putString(KEY_TOKEN, token)
             putString(KEY_USER_ID, userId)
             putString(KEY_USERNAME, username)
             putString(KEY_FULL_NAME, fullName)
             putString(KEY_ROLE, role)
             putBoolean(KEY_IS_LOGGED_IN, true)
-            apply()
         }
     }
 
@@ -37,7 +37,7 @@ class SessionManager(context: Context) {
     fun isLoggedIn(): Boolean = prefs.getBoolean(KEY_IS_LOGGED_IN, false)
 
     fun clearSession() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
     }
 }
 

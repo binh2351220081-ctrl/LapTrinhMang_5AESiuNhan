@@ -10,7 +10,11 @@ class ReportRowAdapter : RecyclerView.Adapter<ReportRowAdapter.ViewHolder>() {
     private var headers: List<String> = emptyList()
     private var rows: List<ReportRow> = emptyList()
     fun submitData(newHeaders: List<String>, newRows: List<ReportRow>) {
-        headers = newHeaders; rows = newRows; notifyDataSetChanged()
+        val oldSize = rows.size
+        headers = newHeaders
+        rows = newRows
+        if (oldSize > 0) notifyItemRangeRemoved(0, oldSize)
+        if (rows.isNotEmpty()) notifyItemRangeInserted(0, rows.size)
     }
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ViewHolder(
         ItemDashboardReportRowBinding.inflate(LayoutInflater.from(parent.context), parent, false)

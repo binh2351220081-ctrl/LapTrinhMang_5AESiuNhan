@@ -3,22 +3,22 @@
     <item
         android:id="@+id/nav_products"
         android:icon="@android:drawable/ic_menu_sort_by_size"
-        android:title="Sản phẩm" />
+        android:title="@string/ui_s_n_ph_m" />
     <item
         android:id="@+id/nav_inbound"
         android:icon="@android:drawable/ic_menu_add"
-        android:title="Nhập kho" />
+        android:title="@string/ui_nh_p_kho_94e973" />
     <item
         android:id="@+id/nav_outbound"
         android:icon="@android:drawable/ic_menu_send"
-        android:title="Xuất kho" />
+        android:title="@string/ui_xu_t_kho" />
     <item
         android:id="@+id/nav_inventory"
         android:icon="@android:drawable/ic_menu_mylocation"
-        android:title="Kho kệ" />
+        android:title="@string/ui_kho_k" />
     <item
         android:id="@+id/nav_dashboard"
         android:icon="@android:drawable/ic_menu_agenda"
-        android:title="Báo cáo" />
+        android:title="@string/ui_b_o_c_o" />
 </menu>
 

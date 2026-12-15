@@ -33,6 +33,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    lint {
+        // Toolchain & library versions are intentionally pinned to match KSP 2.3.6 and verified tests.
+        disable += setOf(
+            "GradleDependency",
+            "NewerVersionAvailable",
+            "AndroidGradlePluginVersion",
+            "OldTargetApi"
+        )
+    }
 }
 
 dependencies {
@@ -41,32 +51,30 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation(libs.play.services.code.scanner)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
-        // --- 1. JETPACK NAVIGATION (Điều hướng màn hình) ---
-        val navVersion = "2.7.7"
-        implementation("androidx.navigation:navigation-fragment-ktx:$navVersion")
-        implementation("androidx.navigation:navigation-ui-ktx:$navVersion")
+    // --- 1. JETPACK NAVIGATION (Điều hướng màn hình) ---
+    implementation(libs.androidx.navigation.fragment.ktx)
+    implementation(libs.androidx.navigation.ui.ktx)
 
-        // --- 2. ROOM DATABASE (Lưu trữ CSDL Offline SQLite) ---
-        val roomVersion = "2.7.1"
-        implementation("androidx.room:room-runtime:$roomVersion")
-        implementation("androidx.room:room-ktx:$roomVersion")
-        // Sử dụng KSP chuẩn cho Room Database trong Android hiện đại:
-        ksp("androidx.room:room-compiler:$roomVersion")
+    // --- 2. ROOM DATABASE (Lưu trữ CSDL Offline SQLite) ---
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    // Sử dụng KSP chuẩn cho Room Database trong Android hiện đại:
+    ksp(libs.androidx.room.compiler)
 
-        // --- 3. PURE TCP SOCKET CLIENT & GSON SERIALIZER (Thuần java.net.Socket, không dùng HTTP/Retrofit/OkHttp) ---
-        implementation("com.google.code.gson:gson:2.10.1")
+    // --- 3. PURE TCP SOCKET CLIENT & GSON SERIALIZER (Thuần java.net.Socket, không dùng HTTP/Retrofit/OkHttp) ---
+    implementation(libs.gson)
 
-        // --- 4. COROUTINES & LIFECYCLE (Xử lý đa luồng & MVVM ViewModel) ---
-        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-        implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0")
-        implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.7.0")
-        implementation("androidx.recyclerview:recyclerview:1.4.0")
+    // --- 4. COROUTINES & LIFECYCLE (Xử lý đa luồng & MVVM ViewModel) ---
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.lifecycle.livedata.ktx)
+    implementation(libs.androidx.recyclerview)
 
-        // --- 5. BẢO MẬT LƯU TRỮ (Lưu Token đăng nhập mã hóa) ---
-        implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    // --- 5. BẢO MẬT LƯU TRỮ (Lưu Token đăng nhập mã hóa) ---
+    implementation(libs.androidx.security.crypto)
 
 }

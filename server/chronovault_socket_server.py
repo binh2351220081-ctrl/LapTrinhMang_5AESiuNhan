@@ -26,6 +26,7 @@ import sqlite3
 import struct
 import threading
 import time
+from collections import deque
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -298,14 +299,22 @@ class ChronoVaultSocketServer:
             return self.bound_ip
         return self.lan_ips[0] if self.lan_ips else "127.0.0.1"
 
-    def _emit(self, kind: str, message: str, stats: dict | None = None):
+    def _emit(self, kind: str, message: str, stats: dict | None = None, client_ep: str | None = None):
         ts = datetime.now().strftime("%H:%M:%S")
         line = f"[{ts}] {sanitize_log_text(message, 500)}"
         print(line, flush=True)
         cb = self.ui_callback
         if cb:
             try:
-                cb({"kind": kind, "line": line, "stats": stats, "clients": self.snapshot_clients()})
+                cb(
+                    {
+                        "kind": kind,
+                        "line": line,
+                        "stats": stats,
+                        "clients": self.snapshot_clients(),
+                        "clientEp": client_ep,
+                    }
+                )
             except queue.Full:
                 pass
 
@@ -402,8 +411,9 @@ class ChronoVaultSocketServer:
                 ip_count = self._ip_counts.get(addr[0], 0)
                 ip_limited = ip_count >= MAX_CLIENTS_PER_IP
             if too_many or ip_limited:
+                limited_ep = f"{addr[0]}:{addr[1]}"
                 reason = "Quá nhiều kết nối đồng thời từ cùng IP." if ip_limited else "Server đang đầy kết nối đồng thời, thử lại sau."
-                self._emit("WARN", f"[LIMIT] Từ chối kết nối {addr[0]}:{addr[1]}: {reason}")
+                self._emit("WARN", f"[LIMIT] Từ chối kết nối {limited_ep}: {reason}", client_ep=limited_ep)
                 try:
                     client_sock.settimeout(1.0)
                     send_response(
@@ -453,7 +463,11 @@ class ChronoVaultSocketServer:
         was_authorized = False
         try:
             client_sock.settimeout(30.0)
-            self._emit("CONNECT", f"[CONNECT] Tiếp nhận kết nối từ Client {client_ep} -> Socket phục vụ {self.primary_display_ip()}:{self.bound_port}")
+            self._emit(
+                "CONNECT",
+                f"[CONNECT] Tiếp nhận kết nối từ Client {client_ep} -> Socket phục vụ {self.primary_display_ip()}:{self.bound_port}",
+                client_ep=client_ep,
+            )
             while not self._stop_event.is_set():
                 frame_hdr = read_frame_header(client_sock)
                 if frame_hdr is None:
@@ -465,7 +479,11 @@ class ChronoVaultSocketServer:
                         raise ValueError("Header gói tin phải là JSON object.")
                 except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
                     auth_failures += 1
-                    self._emit("WARN", f"[FRAME] {client_ep} gửi header không hợp lệ ({auth_failures}/{MAX_AUTH_FAILURES}): {sanitize_log_text(str(exc))}")
+                    self._emit(
+                        "WARN",
+                        f"[FRAME] {client_ep} gửi header không hợp lệ ({auth_failures}/{MAX_AUTH_FAILURES}): {sanitize_log_text(str(exc))}",
+                        client_ep=client_ep,
+                    )
                     send_response(client_sock, self._base_reply(client_sock, client_ep, "ERROR", False, "Lỗi giải mã định dạng gói tin."))
                     if payload_len > 0 or auth_failures >= MAX_AUTH_FAILURES:
                         break
@@ -473,10 +491,14 @@ class ChronoVaultSocketServer:
 
                 if not self._authorized(header):
                     auth_failures += 1
-                    self._emit("AUTH_FAIL", f"[AUTH FAIL] {client_ep} gửi sai mã xác thực Socket ({auth_failures}/{MAX_AUTH_FAILURES}).")
+                    self._emit(
+                        "AUTH_FAIL",
+                        f"[AUTH FAIL] {client_ep} gửi sai mã xác thực Socket ({auth_failures}/{MAX_AUTH_FAILURES}).",
+                        client_ep=client_ep,
+                    )
                     send_response(client_sock, self._base_reply(client_sock, client_ep, "AUTH_ERROR", False, "Sai mã xác thực Socket."))
                     if payload_len > 0 or auth_failures >= MAX_AUTH_FAILURES:
-                        self._emit("WARN", f"[AUTH LOCK] Ngắt kết nối {client_ep} do chưa xác thực hợp lệ.")
+                        self._emit("WARN", f"[AUTH LOCK] Ngắt kết nối {client_ep} do chưa xác thực hợp lệ.", client_ep=client_ep)
                         break
                     continue
 
@@ -491,16 +513,16 @@ class ChronoVaultSocketServer:
                 try:
                     reply = self._dispatch_packet(client_sock, client_ep, pkt_type, header, payload_bytes)
                 except (sqlite3.Error, ValueError, OSError, RecursionError) as exc:
-                    self._emit("ERROR", f"[DISPATCH ERROR] {client_ep}: {sanitize_log_text(str(exc))}")
+                    self._emit("ERROR", f"[DISPATCH ERROR] {client_ep}: {sanitize_log_text(str(exc))}", client_ep=client_ep)
                     client_msg = str(exc) if isinstance(exc, ValueError) else "Lỗi xử lý gói tin trên Server."
                     reply = self._base_reply(client_sock, client_ep, "ERROR", False, client_msg)
                 send_response(client_sock, reply)
         except (ConnectionError, TimeoutError, socket.timeout, OSError, ValueError, sqlite3.Error, RecursionError) as exc:
             if not self._stop_event.is_set():
-                self._emit("ERROR", f"[SOCKET] Kết nối {client_ep} kết thúc: {sanitize_log_text(str(exc))}")
+                self._emit("ERROR", f"[SOCKET] Kết nối {client_ep} kết thúc: {sanitize_log_text(str(exc))}", client_ep=client_ep)
         except Exception as exc:
             if not self._stop_event.is_set():
-                self._emit("ERROR", f"[SOCKET UNEXPECTED] {client_ep}: {sanitize_log_text(str(exc))}")
+                self._emit("ERROR", f"[SOCKET UNEXPECTED] {client_ep}: {sanitize_log_text(str(exc))}", client_ep=client_ep)
         finally:
             with self._clients_lock:
                 self.active_clients.pop(client_ep, None)
@@ -521,7 +543,7 @@ class ChronoVaultSocketServer:
                     end_stats = self.query_stats_dict()
                 except sqlite3.Error as exc:
                     print(f"[WARN] Không đọc được thống kê khi đóng client {client_ep}: {exc}", flush=True)
-            self._emit("DISCONNECT", f"[DISCONNECT] Đóng kết nối Client {client_ep}", end_stats)
+            self._emit("DISCONNECT", f"[DISCONNECT] Đóng kết nối Client {client_ep}", end_stats, client_ep=client_ep)
             with self._clients_lock:
                 self._client_threads.discard(threading.current_thread())
 
@@ -551,9 +573,9 @@ class ChronoVaultSocketServer:
             if is_keepalive:
                 if header.get("initial") is True:
                     who = f" ({actor_label})" if actor_label else ""
-                    self._emit("CONNECT", f"[SESSION] Client {client_ep}{who} đang giữ kết nối TCP Socket trực tuyến", stats)
+                    self._emit("CONNECT", f"[SESSION] Client {client_ep}{who} đang giữ kết nối TCP Socket trực tuyến", stats, client_ep=client_ep)
             else:
-                self._emit("PACKET", f"[PING] {client_ep} -> Trả PONG + thông số Server ({stats['totalEvents']} sự kiện, {stats['totalFiles']} file)", stats)
+                self._emit("PACKET", f"[PING] {client_ep} -> Trả PONG + thông số Server ({stats['totalEvents']} sự kiện, {stats['totalFiles']} file)", stats, client_ep=client_ep)
             return reply
 
         if pkt_type == PKT_STRING_EVENT:
@@ -570,23 +592,23 @@ class ChronoVaultSocketServer:
     def _process_event_packet(self, client_sock: socket.socket, client_ep: str, header: dict) -> dict:
         event = header.get("event")
         if not isinstance(event, dict):
-            self._emit("WARN", f"[EVENT REJECT] {client_ep}: Thiếu đối tượng event hợp lệ.")
+            self._emit("WARN", f"[EVENT REJECT] {client_ep}: Thiếu đối tượng event hợp lệ.", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "EVENT", False, "Thiếu đối tượng event hợp lệ.")
 
         for field in ("eventId", "eventType", "aggregateId", "createdAt"):
             val = event.get(field)
             if not isinstance(val, str) or not val.strip() or len(val) > 200:
-                self._emit("WARN", f"[EVENT REJECT] {client_ep}: Trường {field} không hợp lệ.")
+                self._emit("WARN", f"[EVENT REJECT] {client_ep}: Trường {field} không hợp lệ.", client_ep=client_ep)
                 return self._base_reply(client_sock, client_ep, "EVENT", False, f"Thiếu hoặc sai trường {field}.")
 
         payload_obj = event.get("payload")
         if not isinstance(payload_obj, (dict, list)):
-            self._emit("WARN", f"[EVENT REJECT] {client_ep}: payload phải là object hoặc array.")
+            self._emit("WARN", f"[EVENT REJECT] {client_ep}: payload phải là object hoặc array.", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "EVENT", False, "Trường payload phải là object hoặc array.")
         if isinstance(payload_obj, dict):
             role_val = str(payload_obj.get("actorRole") or "").strip().upper()
             if role_val and role_val not in ALLOWED_ROLES:
-                self._emit("WARN", f"[EVENT REJECT] {client_ep}: actorRole '{sanitize_log_text(role_val, 40)}' không hợp lệ.")
+                self._emit("WARN", f"[EVENT REJECT] {client_ep}: actorRole '{sanitize_log_text(role_val, 40)}' không hợp lệ.", client_ep=client_ep)
                 return self._base_reply(client_sock, client_ep, "EVENT", False, "Vai trò người gửi sự kiện không hợp lệ.")
 
         module = detect_module(event)
@@ -602,7 +624,7 @@ class ChronoVaultSocketServer:
             if previous:
                 if previous[1] != digest:
                     conn.rollback()
-                    self._emit("WARN", f"[EVENT CONFLICT] {client_ep}: eventId={sanitize_log_text(event['eventId'], 64)} trùng nhưng khác dữ liệu.")
+                    self._emit("WARN", f"[EVENT CONFLICT] {client_ep}: eventId={sanitize_log_text(event['eventId'], 64)} trùng nhưng khác dữ liệu.", client_ep=client_ep)
                     return self._base_reply(client_sock, client_ep, "EVENT", False, "eventId bị trùng nhưng khác dữ liệu.")
                 sequence, duplicate = previous[0], True
             else:
@@ -624,6 +646,7 @@ class ChronoVaultSocketServer:
             f"[EVENT] {client_ep} -> [{module}] #{sequence} {safe_type} ({safe_agg}) "
             f"| {safe_actor}: {safe_summary} [{status_label}]",
             stats,
+            client_ep=client_ep,
         )
         reply = self._base_reply(
             client_sock,
@@ -643,7 +666,7 @@ class ChronoVaultSocketServer:
         module = sanitize_log_text(str(header.get("module") or "GENERAL"), 40) or "GENERAL"
         actor = sanitize_log_text(str(header.get("actorName") or "Client"), 80) or "Client"
         if not raw_text:
-            self._emit("WARN", f"[STRING REJECT] {client_ep}: Chuỗi gửi lên rỗng.")
+            self._emit("WARN", f"[STRING REJECT] {client_ep}: Chuỗi gửi lên rỗng.", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "STRING", False, "Chuỗi gửi lên không được rỗng.")
 
         upper = raw_text.upper()
@@ -689,7 +712,7 @@ class ChronoVaultSocketServer:
             conn.commit()
 
         stats = self.query_stats_dict()
-        self._emit("STRING", f"[STRING] {client_ep} ({actor}/{module}) gửi: \"{sanitize_log_text(raw_text, 160)}\" -> Trả kết quả: {sanitize_log_text(processed_text, 200)}", stats)
+        self._emit("STRING", f"[STRING] {client_ep} ({actor}/{module}) gửi: \"{sanitize_log_text(raw_text, 160)}\" -> Trả kết quả: {sanitize_log_text(processed_text, 200)}", stats, client_ep=client_ep)
         reply = self._base_reply(client_sock, client_ep, "STRING_RESULT", True, processed_text)
         reply["data"] = data
         return reply
@@ -704,7 +727,7 @@ class ChronoVaultSocketServer:
         raw_name = str(header.get("fileName") or "").strip()
         basename = raw_name.replace("\\", "/").split("/")[-1].strip()
         if re.search(r"[\x00-\x1f\x7f-\x9f]", basename):
-            self._emit("WARN", f"[FILE REJECT] {client_ep}: Tên file chứa ký tự điều khiển.")
+            self._emit("WARN", f"[FILE REJECT] {client_ep}: Tên file chứa ký tự điều khiển.", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "FILE", False, "Tên file chứa ký tự điều khiển không hợp lệ.")
         safe_name = basename
         ext = Path(safe_name).suffix.lower()
@@ -715,7 +738,7 @@ class ChronoVaultSocketServer:
             or not SAFE_FILENAME_RE.match(safe_name)
             or ext not in ALLOWED_FILE_EXTENSIONS
         ):
-            self._emit("WARN", f"[FILE REJECT] {client_ep}: Tên hoặc định dạng file không hợp lệ ({sanitize_log_text(safe_name, 60)}).")
+            self._emit("WARN", f"[FILE REJECT] {client_ep}: Tên hoặc định dạng file không hợp lệ ({sanitize_log_text(safe_name, 60)}).", client_ep=client_ep)
             return self._base_reply(
                 client_sock,
                 client_ep,
@@ -725,43 +748,43 @@ class ChronoVaultSocketServer:
             )
 
         if not payload_bytes:
-            self._emit("WARN", f"[FILE REJECT] {client_ep}: File {safe_name} rỗng (0 bytes).")
+            self._emit("WARN", f"[FILE REJECT] {client_ep}: File {safe_name} rỗng (0 bytes).", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "FILE", False, "Không chấp nhận tệp rỗng (0 bytes).")
 
         declared_size = header.get("fileSize")
         if declared_size is not None and declared_size != len(payload_bytes):
-            self._emit("WARN", f"[FILE REJECT] {client_ep}: Kích thước khai báo {declared_size} != thực tế {len(payload_bytes)}.")
+            self._emit("WARN", f"[FILE REJECT] {client_ep}: Kích thước khai báo {declared_size} != thực tế {len(payload_bytes)}.", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "FILE", False, "Kích thước tệp khai báo không khớp dữ liệu truyền.")
 
         module = sanitize_log_text(str(header.get("module") or "GENERAL"), 40) or "GENERAL"
         actor = sanitize_log_text(str(header.get("actorName") or "Client"), 80) or "Client"
         expected_sha = str(header.get("sha256") or "").strip().lower()
         if not SHA256_RE.match(expected_sha):
-            self._emit("WARN", f"[FILE REJECT] {client_ep}: Thiếu mã băm SHA-256 hợp lệ cho {safe_name}.")
+            self._emit("WARN", f"[FILE REJECT] {client_ep}: Thiếu mã băm SHA-256 hợp lệ cho {safe_name}.", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "FILE", False, "Thiếu mã băm SHA-256 hợp lệ (64 ký tự hex).")
         actual_sha = hashlib.sha256(payload_bytes).hexdigest()
 
         if expected_sha != actual_sha:
-            self._emit("ERROR", f"[FILE ERROR] {client_ep} gửi {safe_name} nhưng sai checksum SHA-256!")
+            self._emit("ERROR", f"[FILE ERROR] {client_ep} gửi {safe_name} nhưng sai checksum SHA-256!", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "FILE", False, "File bị lỗi toàn vẹn (SHA-256 không khớp).")
 
         try:
             text_preview = payload_bytes.decode("utf-8")
         except UnicodeDecodeError:
-            self._emit("WARN", f"[FILE REJECT] {client_ep}: Nội dung {safe_name} không phải UTF-8 hợp lệ.")
+            self._emit("WARN", f"[FILE REJECT] {client_ep}: Nội dung {safe_name} không phải UTF-8 hợp lệ.", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "FILE", False, "Nội dung tệp văn bản phải là UTF-8 hợp lệ.")
 
         if ext == ".json":
             try:
                 json.loads(text_preview, parse_constant=reject_json_constant)
             except (json.JSONDecodeError, ValueError, RecursionError):
-                self._emit("WARN", f"[FILE REJECT] {client_ep}: Nội dung JSON của {safe_name} không hợp lệ.")
+                self._emit("WARN", f"[FILE REJECT] {client_ep}: Nội dung JSON của {safe_name} không hợp lệ.", client_ep=client_ep)
                 return self._base_reply(client_sock, client_ep, "FILE", False, "Nội dung tệp .json không đúng cú pháp.")
 
         line_count = len(text_preview.splitlines())
         current_used = sum(p.stat().st_size for p in self.files_dir.iterdir() if p.is_file())
         if current_used + len(payload_bytes) > MAX_TOTAL_UPLOAD_BYTES:
-            self._emit("WARN", f"[DISK QUOTA] Từ chối lưu {safe_name}: vượt ngưỡng dung lượng lưu trữ Server.")
+            self._emit("WARN", f"[DISK QUOTA] Từ chối lưu {safe_name}: vượt ngưỡng dung lượng lưu trữ Server.", client_ep=client_ep)
             return self._base_reply(client_sock, client_ep, "FILE", False, "Dung lượng lưu trữ file trên Server đã đầy.")
 
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
@@ -794,7 +817,7 @@ class ChronoVaultSocketServer:
             f"Server đã nhận file '{safe_name}' ({len(payload_bytes)} bytes, {line_count} dòng, "
             f"SHA256={actual_sha[:12]}...) và lưu tại {saved_name}"
         )
-        self._emit("FILE", f"[FILE] {client_ep} ({actor}/{module}) -> {summary_msg}", stats)
+        self._emit("FILE", f"[FILE] {client_ep} ({actor}/{module}) -> {summary_msg}", stats, client_ep=client_ep)
 
         reply = self._base_reply(client_sock, client_ep, "FILE_RESULT", True, summary_msg)
         reply["data"] = {
@@ -863,30 +886,70 @@ def run_gui(server: ChronoVaultSocketServer):
     body.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 12))
 
     left_frame = tk.Frame(body, bg="#1E293B")
-    tk.Label(left_frame, text="Client đang kết nối (Socket)", fg="#E2E8F0", bg="#1E293B", font=("Segoe UI", 10, "bold"), pady=6).pack(anchor="w", padx=8)
-    clients_list = tk.Listbox(left_frame, bg="#0B1220", fg="#93C5FD", font=("Consolas", 9), width=30)
+    tk.Label(
+        left_frame,
+        text="Client đang kết nối (Nhấn để lọc)",
+        fg="#E2E8F0",
+        bg="#1E293B",
+        font=("Segoe UI", 10, "bold"),
+        pady=6,
+    ).pack(anchor="w", padx=8)
+    clients_list = tk.Listbox(
+        left_frame,
+        bg="#0B1220",
+        fg="#93C5FD",
+        selectbackground="#1D4ED8",
+        selectforeground="#FFFFFF",
+        font=("Consolas", 9),
+        width=36,
+        exportselection=False,
+    )
     clients_list.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 8))
     body.add(left_frame)
 
     right_frame = tk.Frame(body, bg="#1E293B")
-    tk.Label(right_frame, text="Nhật ký gói tin (Chuỗi / Sự kiện / File) & Kết quả trả về", fg="#E2E8F0", bg="#1E293B", font=("Segoe UI", 10, "bold"), pady=6).pack(anchor="w", padx=8)
+    right_hdr = tk.Frame(right_frame, bg="#1E293B")
+    right_hdr.pack(fill=tk.X, padx=8, pady=6)
+    log_title_var = tk.StringVar(value="Nhật ký tổng hợp (Tất cả Client)")
+    tk.Label(
+        right_hdr,
+        textvariable=log_title_var,
+        fg="#E2E8F0",
+        bg="#1E293B",
+        font=("Segoe UI", 10, "bold"),
+    ).pack(side=tk.LEFT)
+    btn_show_all = tk.Button(
+        right_hdr,
+        text="Xem tất cả",
+        bg="#334155",
+        fg="#F8FAFC",
+        relief=tk.FLAT,
+        font=("Segoe UI", 8, "bold"),
+        padx=8,
+        pady=2,
+    )
+    btn_show_all.pack(side=tk.RIGHT)
+
     log_box = scrolledtext.ScrolledText(right_frame, bg="#0B1220", fg="#E2E8F0", font=("Consolas", 9), state=tk.DISABLED)
     log_box.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 8))
     body.add(right_frame)
 
-    def refresh_stats(stats: dict | None, clients: list[str] | None):
-        if stats:
-            stats_var.set(
-                f"Client đang kết nối: {stats['activeClients']}   |   "
-                f"Sự kiện đã xử lý: {stats['totalEvents']}   |   "
-                f"Gói tin chuỗi: {stats['totalStringPackets']}   |   "
-                f"File đã nhận: {stats['totalFiles']}   |   "
-                f"Thư mục file: {server.files_dir}"
-            )
-        if clients is not None:
-            clients_list.delete(0, tk.END)
-            for item in clients:
-                clients_list.insert(tk.END, item)
+    all_logs: deque[str] = deque(maxlen=2000)
+    client_logs: dict[str, deque[str]] = {}
+    client_order: deque[str] = deque()
+    row_to_ep: list[str | None] = [None]
+    latest_active_clients: list[str] = []
+    selected_ep: str | None = None
+    max_recent_clients = 100
+
+    def update_log_title():
+        if selected_ep is None:
+            log_title_var.set("Nhật ký tổng hợp (Tất cả Client)")
+            return
+        active_eps = {c.split(" ", 1)[0] for c in latest_active_clients}
+        state_lbl = "Đang kết nối" if selected_ep in active_eps else "Đã ngắt kết nối"
+        count = len(client_logs.get(selected_ep, ()))
+        log_title_var.set(f"Nhật ký Client {selected_ep} ({state_lbl} · {count} dòng)")
 
     def append_log(line: str):
         log_box.configure(state=tk.NORMAL)
@@ -897,18 +960,120 @@ def run_gui(server: ChronoVaultSocketServer):
         log_box.see(tk.END)
         log_box.configure(state=tk.DISABLED)
 
+    def render_selected_logs():
+        entries = all_logs if selected_ep is None else client_logs.get(selected_ep, ())
+        log_box.configure(state=tk.NORMAL)
+        log_box.delete("1.0", tk.END)
+        if entries:
+            log_box.insert(tk.END, "\n".join(entries) + "\n")
+            log_box.see(tk.END)
+        log_box.configure(state=tk.DISABLED)
+        update_log_title()
+
+    def rebuild_client_listbox():
+        active_eps: set[str] = set()
+        clients_list.delete(0, tk.END)
+        row_to_ep.clear()
+
+        clients_list.insert(tk.END, "[Tất cả Client] (Toàn bộ nhật ký)")
+        row_to_ep.append(None)
+
+        for item in latest_active_clients:
+            ep = item.split(" ", 1)[0]
+            active_eps.add(ep)
+            clients_list.insert(tk.END, f"● {item}")
+            row_to_ep.append(ep)
+
+        for ep in reversed(client_order):
+            if ep not in active_eps and ep in client_logs:
+                clients_list.insert(tk.END, f"○ {ep} (Đã đóng · {len(client_logs[ep])} dòng)")
+                row_to_ep.append(ep)
+
+        target_idx = 0
+        if selected_ep is not None and selected_ep in row_to_ep:
+            target_idx = row_to_ep.index(selected_ep)
+        clients_list.selection_clear(0, tk.END)
+        clients_list.selection_set(target_idx)
+        clients_list.activate(target_idx)
+        update_log_title()
+
+    def select_client_ep(new_ep: str | None):
+        nonlocal selected_ep
+        if selected_ep == new_ep:
+            return
+        selected_ep = new_ep
+        render_selected_logs()
+        rebuild_client_listbox()
+
+    def on_client_select(_event=None):
+        sel = clients_list.curselection()
+        if not sel:
+            return
+        idx = sel[0]
+        if 0 <= idx < len(row_to_ep):
+            select_client_ep(row_to_ep[idx])
+
+    clients_list.bind("<<ListboxSelect>>", on_client_select)
+    btn_show_all.configure(command=lambda: select_client_ep(None))
+
+    def refresh_stats(stats: dict | None, clients: list[str] | None):
+        nonlocal latest_active_clients
+        if stats:
+            stats_var.set(
+                f"Client đang kết nối: {stats['activeClients']}   |   "
+                f"Sự kiện đã xử lý: {stats['totalEvents']}   |   "
+                f"Gói tin chuỗi: {stats['totalStringPackets']}   |   "
+                f"File đã nhận: {stats['totalFiles']}   |   "
+                f"Thư mục file: {server.files_dir}"
+            )
+        if clients is not None:
+            latest_active_clients = list(clients)
+            rebuild_client_listbox()
+
+    def record_log(item: dict):
+        line = item["line"]
+        ep = item.get("clientEp")
+        all_logs.append(line)
+        if ep:
+            buf = client_logs.get(ep)
+            if buf is None:
+                buf = deque(maxlen=500)
+                client_logs[ep] = buf
+                client_order.append(ep)
+                active_eps = {c.split(" ", 1)[0] for c in latest_active_clients}
+                while len(client_logs) > max_recent_clients and client_order:
+                    oldest = client_order[0]
+                    if oldest != selected_ep and oldest not in active_eps:
+                        client_order.popleft()
+                        client_logs.pop(oldest, None)
+                    else:
+                        break
+            buf.append(line)
+        if selected_ep is None or selected_ep == ep:
+            append_log(line)
+            update_log_title()
+
     def poll():
+        last_stats = None
+        last_clients = None
         try:
             while True:
                 item = ui_queue.get_nowait()
-                append_log(item["line"])
-                refresh_stats(item.get("stats"), item.get("clients"))
+                record_log(item)
+                if item.get("stats") is not None:
+                    last_stats = item["stats"]
+                if item.get("clients") is not None:
+                    last_clients = item["clients"]
         except queue.Empty:
             pass
+        if last_stats is not None or last_clients is not None:
+            refresh_stats(last_stats, last_clients)
         root.after(150, poll)
 
     refresh_stats(server.query_stats_dict(), [])
-    append_log(f"[{datetime.now().strftime('%H:%M:%S')}] Sẵn sàng tiếp nhận kết nối TCP Socket tại {server.primary_display_ip()}:{server.bound_port}")
+    startup_line = f"[{datetime.now().strftime('%H:%M:%S')}] Sẵn sàng tiếp nhận kết nối TCP Socket tại {server.primary_display_ip()}:{server.bound_port}"
+    all_logs.append(startup_line)
+    append_log(startup_line)
     root.after(150, poll)
 
     def on_close():

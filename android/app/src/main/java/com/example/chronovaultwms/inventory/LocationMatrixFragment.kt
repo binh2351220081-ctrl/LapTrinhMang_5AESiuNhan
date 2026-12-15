@@ -9,6 +9,7 @@ import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.toColorInt
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import com.example.chronovaultwms.R
@@ -46,13 +47,13 @@ class LocationMatrixFragment : Fragment(R.layout.fragment_inventory_location_mat
             val matching = serials.filter { it.currentLocation.contains(bin, ignoreCase = true) }
             val count = matching.size
             val bgColor = when {
-                count == 0 -> Color.parseColor("#2E7D32")     // Xanh: Trống
-                count < 4 -> Color.parseColor("#D97706")      // Vàng/Cam: Đang chứa hàng
-                else -> Color.parseColor("#B91C1C")           // Đỏ: Gần đầy / Đầy
+                count == 0 -> "#2E7D32".toColorInt()     // Xanh: Trống
+                count < 4 -> "#D97706".toColorInt()      // Vàng/Cam: Đang chứa hàng
+                else -> "#B91C1C".toColorInt()           // Đỏ: Gần đầy / Đầy
             }
 
             val cellView = TextView(requireContext()).apply {
-                text = "$bin\n($count chiếc)"
+                text = resources.getQuantityString(R.plurals.code_bin_cell_label, count, bin, count)
                 setTextColor(Color.WHITE)
                 textSize = 13f
                 gravity = Gravity.CENTER

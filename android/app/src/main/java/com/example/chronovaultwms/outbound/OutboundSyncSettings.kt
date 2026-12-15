@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import com.example.chronovaultwms.R
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
 import com.example.chronovaultwms.core.network.ChronoVaultSocketClient
 import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
@@ -21,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.Instant
+import java.util.Locale
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -51,7 +53,7 @@ object OutboundSyncSettings {
             setPadding(padding, padding / 2, padding, padding / 2)
         }
         val status = TextView(context).apply {
-            text = "Kết nối TCP Socket thuần tới Server (không dùng HTTP/API)."
+            text = context.getString(R.string.code_sync_intro)
         }
         val hostInput = EditText(context).apply {
             hint = "Địa chỉ IP Server (VD: 10.0.2.2 hoặc 192.168.1.x)"
@@ -61,7 +63,7 @@ object OutboundSyncSettings {
         val portInput = EditText(context).apply {
             hint = "Cổng Socket (mặc định 9090)"
             inputType = InputType.TYPE_CLASS_NUMBER
-            setText((existingConfig?.port ?: ChronoVaultSocketClient.DEFAULT_PORT).toString())
+            setText(String.format(Locale.US, "%d", existingConfig?.port ?: ChronoVaultSocketClient.DEFAULT_PORT))
         }
         val tokenInput = EditText(context).apply {
             hint = "Mã xác thực Socket (mặc định: CHRONOVAULT_SOCKET_2026)"
@@ -71,12 +73,12 @@ object OutboundSyncSettings {
         val messageInput = EditText(context).apply {
             hint = "Chuỗi gửi Server (VD: STATS hoặc thông điệp kiểm tra)"
             inputType = InputType.TYPE_CLASS_TEXT
-            setText("Kiem tra ket noi tu ${actor.name}")
+            setText(context.getString(R.string.code_sync_default_msg, actor.name))
         }
 
-        val btnPing = Button(context).apply { text = "Kiểm tra Socket (Ping)" }
-        val btnSendString = Button(context).apply { text = "Gửi gói tin Chuỗi" }
-        val btnSendFile = Button(context).apply { text = "Gửi gói tin File (.csv)" }
+        val btnPing = Button(context).apply { text = context.getString(R.string.code_sync_btn_ping) }
+        val btnSendString = Button(context).apply { text = context.getString(R.string.code_sync_btn_string) }
+        val btnSendFile = Button(context).apply { text = context.getString(R.string.code_sync_btn_file) }
 
         container.addView(status)
         container.addView(hostInput)
@@ -137,7 +139,7 @@ object OutboundSyncSettings {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 hasUserAction = true
                 if (save()) {
-                    status.text = "Đã lưu cấu hình Socket cho ${actor.name}."
+                    status.text = context.getString(R.string.code_sync_saved_for, actor.name)
                 }
             }
 
@@ -145,7 +147,7 @@ object OutboundSyncSettings {
                 hasUserAction = true
                 if (!save()) return@setOnClickListener
                 setBusy(true)
-                status.text = "Đang kết nối TCP Socket…"
+                status.text = context.getString(R.string.code_sync_connecting)
                 scope.launch {
                     try {
                         val (host, port) = readEndpoint()
@@ -163,7 +165,7 @@ object OutboundSyncSettings {
                         throw e
                     } catch (e: Exception) {
                         logger.log(Level.WARNING, "Socket ping failed", e)
-                        status.text = "Lỗi Socket: ${e.message?.takeIf { it.isNotBlank() } ?: "Không kết nối được Server"}"
+                        status.text = context.getString(R.string.code_sync_err_ping, e.message?.takeIf { it.isNotBlank() } ?: "Không kết nối được Server")
                     } finally {
                         setBusy(false)
                     }
@@ -175,11 +177,11 @@ object OutboundSyncSettings {
                 if (!save()) return@setOnClickListener
                 val textPayload = messageInput.text.toString().trim()
                 if (textPayload.isEmpty()) {
-                    status.text = "Vui lòng nhập chuỗi cần gửi."
+                    status.text = context.getString(R.string.code_sync_err_empty_string)
                     return@setOnClickListener
                 }
                 setBusy(true)
-                status.text = "Đang gửi gói tin chuỗi qua TCP Socket…"
+                status.text = context.getString(R.string.code_sync_sending_string)
                 scope.launch {
                     try {
                         val (host, port) = readEndpoint()
@@ -202,7 +204,7 @@ object OutboundSyncSettings {
                         throw e
                     } catch (e: Exception) {
                         logger.log(Level.WARNING, "Socket string packet failed", e)
-                        status.text = "Lỗi gửi chuỗi: ${e.message?.takeIf { it.isNotBlank() } ?: "Mất kết nối"}"
+                        status.text = context.getString(R.string.code_sync_err_string, e.message?.takeIf { it.isNotBlank() } ?: "Mất kết nối")
                     } finally {
                         setBusy(false)
                     }
@@ -213,7 +215,7 @@ object OutboundSyncSettings {
                 hasUserAction = true
                 if (!save()) return@setOnClickListener
                 setBusy(true)
-                status.text = "Đang đóng gói và gửi file CSV xuất kho qua TCP Socket…"
+                status.text = context.getString(R.string.code_sync_sending_file)
                 scope.launch {
                     try {
                         val (host, port) = readEndpoint()
@@ -262,7 +264,7 @@ object OutboundSyncSettings {
                         throw e
                     } catch (e: Exception) {
                         logger.log(Level.WARNING, "Socket file upload failed", e)
-                        status.text = "Lỗi gửi file: ${e.message?.takeIf { it.isNotBlank() } ?: "Mất kết nối"}"
+                        status.text = context.getString(R.string.code_sync_err_file, e.message?.takeIf { it.isNotBlank() } ?: "Mất kết nối")
                     } finally {
                         setBusy(false)
                     }
@@ -273,7 +275,7 @@ object OutboundSyncSettings {
                 hasUserAction = true
                 if (!save()) return@setOnClickListener
                 setBusy(true)
-                status.text = "Đang đồng bộ hàng đợi sự kiện qua TCP Socket…"
+                status.text = context.getString(R.string.code_sync_syncing_events)
                 scope.launch {
                     try {
                         val (host, port) = readEndpoint()
@@ -289,13 +291,13 @@ object OutboundSyncSettings {
                             result.pending > 0 -> "\nCòn ${result.pending} sự kiện chưa gửi được (kiểm tra kết nối hoặc hàng đợi lỗi)."
                             else -> "\nServer Socket đã xác nhận toàn bộ sự kiện."
                         }
-                        status.text = "Đã gửi: ${result.sent} • Còn chờ: ${result.pending}$detail"
+                        status.text = context.getString(R.string.code_sync_events_result, result.sent, result.pending, detail)
                         onChanged()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         logger.log(Level.WARNING, "Outbound event queue sync failed", e)
-                        status.text = "Chưa đồng bộ: ${e.message?.takeIf { it.isNotBlank() } ?: "Lỗi kết nối Socket"}"
+                        status.text = context.getString(R.string.code_sync_events_failed, e.message?.takeIf { it.isNotBlank() } ?: "Lỗi kết nối Socket")
                     } finally {
                         setBusy(false)
                     }
@@ -310,14 +312,14 @@ object OutboundSyncSettings {
                     }
                     if (!hasUserAction) {
                         val extra = if (quarantined > 0) " ($quarantined sự kiện tạm cách ly lỗi)" else ""
-                        status.text = "Có $count sự kiện chờ gửi qua TCP Socket$extra.\nNhập IP + Port Server (mặc định 9090) rồi bấm Ping / Gửi chuỗi / Gửi file."
+                        status.text = context.getString(R.string.code_sync_pending_prompt, count, extra)
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (err: Exception) {
                     logger.log(Level.WARNING, "Failed to query pending sync count", err)
                     if (!hasUserAction) {
-                        status.text = "Không đọc được trạng thái hàng đợi đồng bộ cục bộ."
+                        status.text = context.getString(R.string.code_sync_pending_read_err)
                     }
                 }
             }

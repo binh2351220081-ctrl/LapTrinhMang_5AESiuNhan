@@ -3,13 +3,12 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="14dp"
-    android:background="@color/bg_light">
+    android:padding="14dp">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Sổ Thẻ Kho Điện Tử (Stock Card &amp; Nhật ký kho)"
+        android:text="@string/ui_s_th_kho_i_n_t_stock_card_nh_t_k"
         android:textSize="16sp"
         android:textStyle="bold"
         android:textColor="@color/primary" />
@@ -20,7 +19,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:padding="20dp"
-        android:text="Chưa có biến động thẻ kho."
+        android:text="@string/ui_ch_a_c_bi_n_ng_th_kho"
         android:textColor="@color/text_secondary"
         android:visibility="gone" />
 

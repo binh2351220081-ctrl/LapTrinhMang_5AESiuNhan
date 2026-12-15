@@ -6,6 +6,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.get
+import androidx.core.view.size
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import com.example.chronovaultwms.core.auth.SessionManager
@@ -140,8 +142,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val menu = bottomNav.menu
-        for (i in 0 until menu.size()) {
-            val item = menu.getItem(i)
+        for (i in 0 until menu.size) {
+            val item = menu[i]
             item.isVisible = item.itemId in allowedTabs
         }
         bottomNav.visibility = View.VISIBLE

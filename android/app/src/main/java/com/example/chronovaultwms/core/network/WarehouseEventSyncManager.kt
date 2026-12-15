@@ -1,7 +1,9 @@
 package com.example.chronovaultwms.core.network
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.example.chronovaultwms.core.auth.SessionManager
@@ -20,8 +22,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -56,7 +56,6 @@ object WarehouseEventSyncManager {
     @Volatile private var activeFlushJob: Job? = null
     @Volatile private var cachedSecurePrefs: SharedPreferences? = null
     @Volatile private var keepAliveJob: Job? = null
-    @Volatile private var keepAliveSocket: Socket? = null
     private val keepAliveLock = Any()
 
     private fun getSecurePrefsOrNull(context: Context): SharedPreferences? {
@@ -86,7 +85,7 @@ object WarehouseEventSyncManager {
             editor.putInt(KEY_PORT, legacy.getInt(KEY_PORT, ChronoVaultSocketClient.DEFAULT_PORT))
             if (!legacyToken.isNullOrEmpty()) editor.putString(KEY_TOKEN, legacyToken)
             if (editor.commit()) {
-                legacy.edit().clear().commit()
+                legacy.edit { clear() }
             }
         }
         cachedSecurePrefs = secure
@@ -102,6 +101,8 @@ object WarehouseEventSyncManager {
         return OutboundSyncConfig(host = host, port = port, token = token)
     }
 
+    // commit() is needed synchronously here so check(...) verifies Keystore persistence before returning.
+    @SuppressLint("UseKtx")
     fun saveConfig(context: Context, host: String, port: Int, token: String) {
         val prefs = getSecurePrefsOrNull(context)
             ?: throw IllegalStateException("Không thể khởi tạo kho lưu trữ mã hóa Android Keystore cho Token Socket.")
@@ -113,6 +114,7 @@ object WarehouseEventSyncManager {
                 .commit()
         ) { "Không thể lưu cấu hình Socket xuống bộ nhớ an toàn." }
         val appContext = context.applicationContext
+        ChronoVaultSocketClient.closePersistentConnection()
         val session = runCatching { SessionManager(appContext) }.getOrNull()
         if (session != null && session.isLoggedIn()) {
             startKeepAliveSession(
@@ -136,58 +138,32 @@ object WarehouseEventSyncManager {
 
         synchronized(keepAliveLock) {
             keepAliveJob?.cancel()
-            runCatching { keepAliveSocket?.close() }
-            keepAliveSocket = null
-
             keepAliveJob = syncScope.launch {
+                var introduced = false
                 while (isActive) {
-                    var socket: Socket? = null
                     try {
-                        socket = Socket().apply {
-                            keepAlive = true
-                            connect(InetSocketAddress(endpoint.host, endpoint.port), 5_000)
-                            soTimeout = 10_000
-                        }
-                        synchronized(keepAliveLock) { keepAliveSocket = socket }
-
-                        val initialResp = ChronoVaultSocketClient.sendKeepAlive(
-                            socket = socket,
+                        val beat = ChronoVaultSocketClient.sendKeepAlive(
                             endpoint = endpoint,
                             token = token,
                             actorName = actorName,
                             role = role,
-                            initial = true
+                            initial = !introduced
                         )
-                        if (!initialResp.success) {
-                            logger.warning("Phiên giữ kết nối TCP Socket bị Server từ chối: ${initialResp.message}")
+                        if (!beat.success) {
+                            logger.warning("Phiên giữ kết nối TCP Socket bị Server từ chối: ${beat.message}")
+                            ChronoVaultSocketClient.closePersistentConnection()
                             break
                         }
-
-                        while (isActive && !socket.isClosed) {
-                            delay(15_000L)
-                            if (!isActive || socket.isClosed) break
-                            val beat = ChronoVaultSocketClient.sendKeepAlive(
-                                socket = socket,
-                                endpoint = endpoint,
-                                token = token,
-                                actorName = actorName,
-                                role = role,
-                                initial = false
-                            )
-                            if (!beat.success) break
-                        }
+                        introduced = true
+                        delay(15_000L)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        introduced = false
                         logger.log(Level.FINE, "Phiên giữ kết nối TCP Socket gián đoạn, thử kết nối lại sau 5s", e)
-                    } finally {
-                        synchronized(keepAliveLock) {
-                            if (keepAliveSocket === socket) keepAliveSocket = null
+                        if (isActive) {
+                            delay(5_000L)
                         }
-                        runCatching { socket?.close() }
-                    }
-                    if (isActive) {
-                        delay(5_000L)
                     }
                 }
             }
@@ -199,9 +175,8 @@ object WarehouseEventSyncManager {
         synchronized(keepAliveLock) {
             keepAliveJob?.cancel()
             keepAliveJob = null
-            runCatching { keepAliveSocket?.close() }
-            keepAliveSocket = null
         }
+        ChronoVaultSocketClient.closePersistentConnection()
     }
 
     fun recordAndSync(

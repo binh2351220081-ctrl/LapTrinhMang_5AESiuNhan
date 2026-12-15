@@ -27,7 +27,11 @@ class WarehouseMapFragment : Fragment(R.layout.fragment_warehouse_map) {
         val btnLogout = view.findViewById<TextView>(R.id.btnInventoryLogout)
         val tabLayout = view.findViewById<TabLayout>(R.id.tabInventoryHub)
 
-        tvSession.text = "👤 ${session.getFullName() ?: "Võ Công Tâm"} (${session.getRole() ?: "WAREHOUSE_MANAGER"})"
+        tvSession.text = getString(
+            R.string.code_inventory_session,
+            session.getFullName() ?: "Võ Công Tâm",
+            session.getRole() ?: "WAREHOUSE_MANAGER"
+        )
 
         btnAudit.setOnClickListener {
             startActivity(Intent(requireContext(), StockAuditActivity::class.java))
