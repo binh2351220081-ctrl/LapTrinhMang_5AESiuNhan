@@ -33,7 +33,14 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
         val recyclerView = view.findViewById<RecyclerView>(R.id.recyclerViewInventory)
         val tvEmpty = view.findViewById<TextView>(R.id.tvInventoryEmpty)
 
-        adapter = InventorySerialAdapter { serial -> showChangeQualityDialog(serial) }
+        val canManageQuality = SessionManager(requireContext()).getRole() in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")
+        adapter = InventorySerialAdapter(canManageQuality) { serial ->
+            if (canManageQuality) {
+                showChangeQualityDialog(serial)
+            } else {
+                Toast.makeText(requireContext(), "Chỉ Thủ kho hoặc Quản lý mới có quyền đổi trạng thái QC / cách ly hàng lỗi.", Toast.LENGTH_SHORT).show()
+            }
+        }
         recyclerView.layoutManager = LinearLayoutManager(requireContext())
         recyclerView.adapter = adapter
 
@@ -64,6 +71,11 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
     }
 
     private fun showChangeQualityDialog(serial: SerialEntity) {
+        val role = SessionManager(requireContext()).getRole().orEmpty()
+        if (role !in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")) {
+            Toast.makeText(requireContext(), "Chỉ Thủ kho hoặc Quản lý mới có quyền đổi trạng thái QC / cách ly hàng lỗi.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val dialogView = layoutInflater.inflate(R.layout.dialog_inventory_change_quality, view as? ViewGroup, false)
         val dialog = AlertDialog.Builder(requireContext()).setView(dialogView).create()
 
@@ -105,6 +117,7 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
     }
 
     private class InventorySerialAdapter(
+        private val canManageQuality: Boolean,
         private val onClick: (SerialEntity) -> Unit
     ) : RecyclerView.Adapter<InventorySerialAdapter.VH>() {
         private var items: List<SerialEntity> = emptyList()
@@ -129,7 +142,11 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
             holder.tvTimestamp.text = s.status
             holder.tvActor.text = holder.itemView.context.getString(R.string.code_inv_sku_location, s.productCode, s.currentLocation)
             holder.tvDetails.text = s.qcNotes.ifBlank { "Nhà cung cấp: ${s.supplierName}" }
-            holder.tvTerminal.text = holder.itemView.context.getString(R.string.code_inv_tap_quality)
+            holder.tvTerminal.text = if (canManageQuality) {
+                holder.itemView.context.getString(R.string.code_inv_tap_quality)
+            } else {
+                "Chỉ xem · Thủ kho cập nhật trạng thái QC"
+            }
             holder.itemView.setOnClickListener { onClick(s) }
         }
 

@@ -7,6 +7,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -40,7 +41,12 @@ class StockAuditActivity : AppCompatActivity() {
 
         sessionManager = SessionManager(this)
         val actorName = sessionManager.getFullName() ?: "Võ Công Tâm"
-        val role = sessionManager.getRole() ?: "WAREHOUSE_MANAGER"
+        val role = sessionManager.getRole().orEmpty()
+        if (role !in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")) {
+            Toast.makeText(this, "Chỉ Thủ kho, Chủ kho hoặc Quản trị mới có quyền chủ trì kiểm kê.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
 
         findViewById<TextView>(R.id.btnAuditBack).setOnClickListener { finish() }
 
