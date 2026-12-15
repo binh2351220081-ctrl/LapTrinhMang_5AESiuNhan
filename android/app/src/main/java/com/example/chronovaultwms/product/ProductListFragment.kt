@@ -462,20 +462,25 @@ class ProductListFragment : Fragment() {
             dialogBinding.layoutSectionRoles.visibility = if (selectedTab == "roles") View.VISIBLE else View.GONE
             dialogBinding.layoutSectionLogs.visibility = if (selectedTab == "logs") View.VISIBLE else View.GONE
 
-            dialogBinding.btnTabAccounts.backgroundTintList = ContextCompat.getColorStateList(
-                requireContext(),
-                if (selectedTab == "accounts") R.color.accent_gold else android.R.color.transparent
+            val activeBg = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(requireContext(), R.color.accent_gold)
             )
-            dialogBinding.btnTabRoles.backgroundTintList = ContextCompat.getColorStateList(
-                requireContext(),
-                if (selectedTab == "roles") R.color.accent_gold else android.R.color.transparent
-            )
-            dialogBinding.btnTabLogs.backgroundTintList = ContextCompat.getColorStateList(
-                requireContext(),
-                if (selectedTab == "logs") R.color.accent_gold else android.R.color.transparent
-            )
+            val inactiveBg = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
+            val activeText = ContextCompat.getColor(requireContext(), R.color.primary)
+            val inactiveText = ContextCompat.getColor(requireContext(), R.color.text_secondary)
+
+            fun styleTab(button: com.google.android.material.button.MaterialButton, active: Boolean) {
+                button.backgroundTintList = if (active) activeBg else inactiveBg
+                button.setTextColor(if (active) activeText else inactiveText)
+                button.setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            }
+
+            styleTab(dialogBinding.btnTabAccounts, selectedTab == "accounts")
+            styleTab(dialogBinding.btnTabRoles, selectedTab == "roles")
+            styleTab(dialogBinding.btnTabLogs, selectedTab == "logs")
         }
 
+        switchTab("accounts")
         dialogBinding.btnTabAccounts.setOnClickListener { switchTab("accounts") }
         dialogBinding.btnTabRoles.setOnClickListener { switchTab("roles") }
         dialogBinding.btnTabLogs.setOnClickListener { switchTab("logs") }
