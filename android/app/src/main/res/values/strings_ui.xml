@@ -62,7 +62,7 @@
     <string name="ui_t_i_kho_n">👥 Tài Khoản</string>
     <string name="ui_rbac">🔐 RBAC</string>
     <string name="ui_audit_log">📜 Audit Log</string>
-    <string name="ui_danh_s_ch_5_t_i_kho_n_th_nh_vi_n">DANH SÁCH 5 TÀI KHOẢN THÀNH VIÊN NHÓM</string>
+    <string name="ui_danh_s_ch_5_t_i_kho_n_th_nh_vi_n">DANH SÁCH TÀI KHOẢN HỆ THỐNG</string>
     <string name="ui_ma_tr_n_ph_n_quy_n_truy_c_p_rbac">MA TRẬN PHÂN QUYỀN TRUY CẬP (RBAC MATRIX)</string>
     <string name="ui_1_qu_n_tr_h_th_ng_system_admin">🛡️ 1. Quản Trị Hệ Thống (SYSTEM_ADMIN)</string>
     <string name="ui_tr_ch_nhi_m_qu_n_tr_ng_i_d_ng_th">• Trách nhiệm: Quản trị người dùng, thiết lập RBAC, cấu hình tham số, giám sát Audit Log, bảo mật dữ liệu.\n• Ranh giới: Không lập hoặc duyệt chứng từ nhập/xuất kho hay thu/chi tiền.</string>

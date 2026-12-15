@@ -49,7 +49,16 @@ class InboundReceiptFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         session = SessionManager(requireContext())
         repository = InboundRepository(ChronoVaultDatabase.getInstance(requireContext()))
-        adapter = InboundReceiptAdapter(emptyList(), emptyMap(), ::scanSerial, ::approveReceipt, ::deleteReceipt, actor(), role() in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN"))
+        adapter = InboundReceiptAdapter(
+            emptyList(),
+            emptyMap(),
+            ::scanSerial,
+            ::approveReceipt,
+            ::deleteReceipt,
+            actor(),
+            canOperate,
+            role() in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")
+        )
         binding.rvInboundReceipts.layoutManager = LinearLayoutManager(requireContext())
         binding.rvInboundReceipts.adapter = adapter
         binding.tvInboundSession.text = getString(R.string.code_session_dot, session.getFullName().orEmpty(), session.getRole().orEmpty())
@@ -334,6 +343,10 @@ class InboundReceiptFragment : Fragment() {
     }
 
     private fun scanSerial(receipt: InboundReceiptEntity) {
+        if (!canOperate) {
+            toast("Tài khoản này không có quyền quét Serial nhập kho")
+            return
+        }
         MaterialAlertDialogBuilder(requireContext()).setTitle("Đối soát serial · ${receipt.receiptCode}")
             .setItems(arrayOf("Quét bằng camera", "Nhập serial thủ công")) { _, which ->
                 if (which == 0) startCameraScan(receipt) else showManualSerialDialog(receipt)
@@ -397,6 +410,10 @@ class InboundReceiptFragment : Fragment() {
     }
 
     private fun deleteReceipt(receipt: InboundReceiptEntity) {
+        if (!canOperate) {
+            toast("Tài khoản này không có quyền xóa phiếu nhập nháp")
+            return
+        }
         MaterialAlertDialogBuilder(requireContext()).setMessage("Xóa phiếu nháp ${receipt.receiptCode}?")
             .setNegativeButton("Hủy", null).setPositiveButton("Xóa") { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {

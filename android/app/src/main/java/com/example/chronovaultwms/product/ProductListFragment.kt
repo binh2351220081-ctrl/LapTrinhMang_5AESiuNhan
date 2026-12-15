@@ -270,6 +270,8 @@ class ProductListFragment : Fragment() {
         val isAdminOrOwner = sessionManager.isLoggedIn() && (role == "SYSTEM_ADMIN" || role == "STORE_OWNER")
         binding.fabAddProduct.visibility = if (isAdminOrOwner) View.VISIBLE else View.GONE
         binding.btnSystemSettings.visibility = if (isAdminOrOwner) View.VISIBLE else View.GONE
+        val canSyncSocket = sessionManager.isLoggedIn() && role in setOf("SYSTEM_ADMIN", "STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF")
+        binding.btnNavSocket.visibility = if (canSyncSocket) View.VISIBLE else View.GONE
     }
 
     private fun filterProducts(query: String?) {
@@ -708,17 +710,23 @@ class ProductListFragment : Fragment() {
 
             val currentTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
             val cleanSku = sku.replace(Regex("[^A-Za-z0-9]"), "")
-            val newSerial = SerialEntity(
-                serialNumber = "${cleanSku}-2026-001",
-                productCode = sku,
-                status = "IN_STOCK",
-                currentLocation = "Kệ K1-A01 (Khu Nhập Mới)",
-                importDate = currentTime,
-                unitCost = wholesalePrice * 0.85,
-                supplierName = "$brand International Official",
-                dealerName = null,
-                qcNotes = "Nhập mới nguyên hộp, thẻ bảo hành điện tử chính hãng"
-            )
+            val newSerials = if (stock > 0) {
+                (1..stock).map { idx ->
+                    SerialEntity(
+                        serialNumber = "${cleanSku}-2026-${idx.toString().padStart(3, '0')}",
+                        productCode = sku,
+                        status = "IN_STOCK",
+                        currentLocation = "K1-A01",
+                        importDate = currentTime,
+                        unitCost = wholesalePrice * 0.85,
+                        supplierName = "$brand International Official",
+                        dealerName = null,
+                        qcNotes = "Nhập mới nguyên hộp, thẻ bảo hành điện tử chính hãng"
+                    )
+                }
+            } else {
+                emptyList()
+            }
 
             val actorName = sessionManager.getFullName() ?: "Phan Bá Hải Bình"
             val actorRole = sessionManager.getRole() ?: "SYSTEM_ADMIN"
@@ -734,7 +742,9 @@ class ProductListFragment : Fragment() {
             viewLifecycleOwner.lifecycleScope.launch {
                 withContext(Dispatchers.IO) {
                     productDao.insertProduct(newProduct)
-                    serialDao.insert(newSerial)
+                    if (newSerials.isNotEmpty()) {
+                        serialDao.insertAll(newSerials)
+                    }
                     auditLogDao.insertLog(auditLog)
                     allProducts = productDao.getAllProducts()
                 }
@@ -877,10 +887,11 @@ class ProductListFragment : Fragment() {
                         stepBinding.viewTimelineLine.visibility = View.INVISIBLE
                     }
 
+                    val isDeliveredOrDispatched = serial.status == "DELIVERED" || serial.status == "DISPATCHED"
                     val isCompleted = when (index) {
                         0, 1, 2 -> true
-                        3 -> serial.status == "ALLOCATED" || serial.status == "DELIVERED"
-                        4, 5 -> serial.status == "DELIVERED"
+                        3 -> serial.status == "ALLOCATED" || isDeliveredOrDispatched
+                        4, 5 -> isDeliveredOrDispatched
                         else -> false
                     }
 

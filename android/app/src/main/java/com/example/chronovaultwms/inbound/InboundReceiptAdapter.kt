@@ -14,6 +14,7 @@ class InboundReceiptAdapter(
     private val onApprove: (InboundReceiptEntity) -> Unit,
     private val onDelete: (InboundReceiptEntity) -> Unit,
     private val approverName: String,
+    private val canOperate: Boolean,
     private val canApprove: Boolean
 ) : RecyclerView.Adapter<InboundReceiptAdapter.Holder>() {
     class Holder(val binding: ItemInboundReceiptBinding) : RecyclerView.ViewHolder(binding.root)
@@ -34,7 +35,8 @@ class InboundReceiptAdapter(
                 "Vị trí: ${item.warehouseLocation}"
             ).joinToString("\n")
             tvInboundReceiptScans.text = root.context.getString(R.string.code_inbound_scanned_serials, count, item.expectedPieces)
-            btnInboundScan.visibility = if (item.status == "DRAFT") View.VISIBLE else View.GONE
+            btnInboundScan.visibility = if (item.status == "DRAFT" && canOperate) View.VISIBLE else View.GONE
+            btnInboundScan.isEnabled = canOperate
             btnInboundApprove.visibility = if (item.status == "DRAFT") View.VISIBLE else View.GONE
             val sameMaker = item.createdBy.isNotBlank() && item.createdBy.equals(approverName, ignoreCase = true)
             btnInboundApprove.isEnabled = canApprove && !sameMaker
@@ -43,7 +45,8 @@ class InboundReceiptAdapter(
                 sameMaker -> "Người lập không duyệt"
                 else -> "Duyệt nhập"
             }
-            btnInboundDelete.visibility = if (item.status == "DRAFT") View.VISIBLE else View.GONE
+            btnInboundDelete.visibility = if (item.status == "DRAFT" && canOperate) View.VISIBLE else View.GONE
+            btnInboundDelete.isEnabled = canOperate
             btnInboundScan.setOnClickListener { onScan(item) }
             btnInboundApprove.setOnClickListener { onApprove(item) }
             btnInboundDelete.setOnClickListener { onDelete(item) }
