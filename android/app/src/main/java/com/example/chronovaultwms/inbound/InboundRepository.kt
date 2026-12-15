@@ -66,6 +66,7 @@ class InboundRepository(private val db: ChronoVaultDatabase) {
 
 
     suspend fun paySupplier(supplierCode: String, amount: Double, method: String, reference: String, actor: String, role: String) = db.withTransaction {
+        require(role in setOf("ACCOUNTANT", "STORE_OWNER")) { "Chỉ Kế toán hoặc Chủ cửa hàng mới có quyền thanh toán công nợ NCC" }
         require(amount > 0.0) { "Số tiền thanh toán phải lớn hơn 0" }
         val supplier = dao.getSupplier(supplierCode) ?: error("Không tìm thấy nhà cung cấp")
         require(amount <= supplier.payableBalance) { "Số tiền vượt công nợ hiện tại (${supplier.payableBalance})" }

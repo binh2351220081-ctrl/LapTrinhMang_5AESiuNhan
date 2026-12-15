@@ -39,7 +39,7 @@ class InboundReceiptFragment : Fragment() {
     private lateinit var adapter: InboundReceiptAdapter
     private val money = NumberFormat.getNumberInstance(Locale("vi", "VN"))
     private val canOperate: Boolean get() = session.getRole() in setOf("SYSTEM_ADMIN", "STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF")
-    private val canPaySupplier: Boolean get() = canOperate || session.getRole() == "ACCOUNTANT"
+    private val canPaySupplier: Boolean get() = session.getRole() in setOf("ACCOUNTANT", "STORE_OWNER")
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentInboundReceiptBinding.inflate(inflater, container, false)
@@ -54,8 +54,11 @@ class InboundReceiptFragment : Fragment() {
         binding.rvInboundReceipts.adapter = adapter
         binding.tvInboundSession.text = getString(R.string.code_session_dot, session.getFullName().orEmpty(), session.getRole().orEmpty())
         binding.btnInboundSupplier.isEnabled = canOperate
+        binding.btnInboundSupplier.alpha = if (canOperate) 1f else 0.4f
         binding.btnInboundNewReceipt.isEnabled = canOperate
+        binding.btnInboundNewReceipt.alpha = if (canOperate) 1f else 0.4f
         binding.btnInboundPO.isEnabled = canOperate
+        binding.btnInboundPO.alpha = if (canOperate) 1f else 0.4f
         binding.btnInboundPO.setOnClickListener { showPurchaseOrderMenu() }
         binding.btnInboundRefresh.setOnClickListener { refresh() }
         binding.btnInboundLogout.setOnClickListener {
@@ -64,7 +67,9 @@ class InboundReceiptFragment : Fragment() {
         binding.btnInboundSupplier.setOnClickListener { showSupplierMenu() }
         binding.btnInboundNewReceipt.setOnClickListener { showReceiptDialog() }
         binding.btnInboundPayment.isEnabled = canPaySupplier
+        binding.btnInboundPayment.alpha = if (canPaySupplier) 1f else 0.4f
         binding.btnInboundReturn.isEnabled = canOperate
+        binding.btnInboundReturn.alpha = if (canOperate) 1f else 0.4f
         binding.btnInboundEmptyCreate.isEnabled = canOperate
         binding.btnInboundEmptyCreate.setOnClickListener { showReceiptDialog() }
         binding.btnInboundPayment.setOnClickListener { showPaymentDialog() }
@@ -271,6 +276,10 @@ class InboundReceiptFragment : Fragment() {
     }
 
     private fun showPaymentDialog() {
+        if (!canPaySupplier) {
+            toast("Chỉ Kế toán hoặc Chủ cửa hàng mới được quyền thanh toán NCC")
+            return
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             val suppliers = runCatching { repository.suppliers() }.getOrElse { toast(it.message ?: "Lỗi tải nhà cung cấp"); return@launch }
             if (suppliers.isEmpty()) { toast("Chưa có nhà cung cấp"); return@launch }
