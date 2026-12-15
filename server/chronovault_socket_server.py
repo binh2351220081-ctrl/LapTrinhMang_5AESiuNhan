@@ -290,6 +290,7 @@ class ChronoVaultSocketServer:
         self._db_lock = threading.Lock()
         self._clients_lock = threading.Lock()
         self.active_clients: dict[str, str] = {}
+        self._ep_actors: dict[str, str] = {}
         self._ip_counts: dict[str, int] = {}
         self._client_sockets: set[socket.socket] = set()
         self._client_threads: set[threading.Thread] = set()
@@ -299,9 +300,31 @@ class ChronoVaultSocketServer:
             return self.bound_ip
         return self.lan_ips[0] if self.lan_ips else "127.0.0.1"
 
-    def _emit(self, kind: str, message: str, stats: dict | None = None, client_ep: str | None = None):
+    def _remember_ep_actor(self, client_ep: str | None, actor: str | None) -> str:
+        clean = sanitize_log_text(str(actor or ""), 60)
+        if clean in ("Client", "System", "Android Client"):
+            clean = ""
+        if client_ep and clean:
+            with self._clients_lock:
+                self._ep_actors[client_ep] = clean
+            return clean
+        if client_ep:
+            with self._clients_lock:
+                return self._ep_actors.get(client_ep, "")
+        return clean
+
+    def _emit(
+        self,
+        kind: str,
+        message: str,
+        stats: dict | None = None,
+        client_ep: str | None = None,
+        actor: str | None = None,
+        module: str | None = None,
+    ):
         ts = datetime.now().strftime("%H:%M:%S")
         line = f"[{ts}] {sanitize_log_text(message, 500)}"
+        resolved_actor = self._remember_ep_actor(client_ep, actor)
         print(line, flush=True)
         cb = self.ui_callback
         if cb:
@@ -313,6 +336,8 @@ class ChronoVaultSocketServer:
                         "stats": stats,
                         "clients": self.snapshot_clients(),
                         "clientEp": client_ep,
+                        "actor": resolved_actor,
+                        "module": (module or "").strip().upper(),
                     }
                 )
             except queue.Full:
@@ -545,6 +570,7 @@ class ChronoVaultSocketServer:
                     print(f"[WARN] Không đọc được thống kê khi đóng client {client_ep}: {exc}", flush=True)
             self._emit("DISCONNECT", f"[DISCONNECT] Đóng kết nối Client {client_ep}", end_stats, client_ep=client_ep)
             with self._clients_lock:
+                self._ep_actors.pop(client_ep, None)
                 self._client_threads.discard(threading.current_thread())
 
     def _dispatch_packet(
@@ -573,9 +599,21 @@ class ChronoVaultSocketServer:
             if is_keepalive:
                 if header.get("initial") is True:
                     who = f" ({actor_label})" if actor_label else ""
-                    self._emit("CONNECT", f"[SESSION] Client {client_ep}{who} đang giữ kết nối TCP Socket trực tuyến", stats, client_ep=client_ep)
+                    self._emit(
+                        "CONNECT",
+                        f"[SESSION] Client {client_ep}{who} đang giữ kết nối TCP Socket trực tuyến",
+                        stats,
+                        client_ep=client_ep,
+                        actor=actor_label,
+                    )
             else:
-                self._emit("PACKET", f"[PING] {client_ep} -> Trả PONG + thông số Server ({stats['totalEvents']} sự kiện, {stats['totalFiles']} file)", stats, client_ep=client_ep)
+                self._emit(
+                    "PACKET",
+                    f"[PING] {client_ep} -> Trả PONG + thông số Server ({stats['totalEvents']} sự kiện, {stats['totalFiles']} file)",
+                    stats,
+                    client_ep=client_ep,
+                    actor=actor_label,
+                )
             return reply
 
         if pkt_type == PKT_STRING_EVENT:
@@ -647,6 +685,8 @@ class ChronoVaultSocketServer:
             f"| {safe_actor}: {safe_summary} [{status_label}]",
             stats,
             client_ep=client_ep,
+            actor=safe_actor,
+            module=module,
         )
         reply = self._base_reply(
             client_sock,
@@ -712,7 +752,14 @@ class ChronoVaultSocketServer:
             conn.commit()
 
         stats = self.query_stats_dict()
-        self._emit("STRING", f"[STRING] {client_ep} ({actor}/{module}) gửi: \"{sanitize_log_text(raw_text, 160)}\" -> Trả kết quả: {sanitize_log_text(processed_text, 200)}", stats, client_ep=client_ep)
+        self._emit(
+            "STRING",
+            f"[STRING] {client_ep} ({actor}/{module}) gửi: \"{sanitize_log_text(raw_text, 160)}\" -> Trả kết quả: {sanitize_log_text(processed_text, 200)}",
+            stats,
+            client_ep=client_ep,
+            actor=actor,
+            module=module,
+        )
         reply = self._base_reply(client_sock, client_ep, "STRING_RESULT", True, processed_text)
         reply["data"] = data
         return reply
@@ -817,7 +864,14 @@ class ChronoVaultSocketServer:
             f"Server đã nhận file '{safe_name}' ({len(payload_bytes)} bytes, {line_count} dòng, "
             f"SHA256={actual_sha[:12]}...) và lưu tại {saved_name}"
         )
-        self._emit("FILE", f"[FILE] {client_ep} ({actor}/{module}) -> {summary_msg}", stats, client_ep=client_ep)
+        self._emit(
+            "FILE",
+            f"[FILE] {client_ep} ({actor}/{module}) -> {summary_msg}",
+            stats,
+            client_ep=client_ep,
+            actor=actor,
+            module=module,
+        )
 
         reply = self._base_reply(client_sock, client_ep, "FILE_RESULT", True, summary_msg)
         reply["data"] = {
@@ -844,7 +898,7 @@ def run_gui(server: ChronoVaultSocketServer):
         root.destroy()
         raise
     root.title("ChronoVault WMS — Standalone TCP Socket Server")
-    root.geometry("980x640")
+    root.geometry("1120x680")
     root.configure(bg="#0F172A")
 
     header = tk.Frame(root, bg="#1E293B", padx=16, pady=12)
@@ -886,14 +940,41 @@ def run_gui(server: ChronoVaultSocketServer):
     body.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 12))
 
     left_frame = tk.Frame(body, bg="#1E293B")
+    left_title_var = tk.StringVar(value="Lọc theo tài khoản (Gom phiên)")
     tk.Label(
         left_frame,
-        text="Client đang kết nối (Nhấn để lọc)",
+        textvariable=left_title_var,
         fg="#E2E8F0",
         bg="#1E293B",
         font=("Segoe UI", 10, "bold"),
         pady=6,
     ).pack(anchor="w", padx=8)
+
+    mode_bar = tk.Frame(left_frame, bg="#1E293B")
+    mode_bar.pack(fill=tk.X, padx=8, pady=(0, 6))
+    btn_mode_actor = tk.Button(
+        mode_bar,
+        text="Theo tài khoản",
+        bg="#2563EB",
+        fg="#FFFFFF",
+        relief=tk.FLAT,
+        font=("Segoe UI", 8, "bold"),
+        padx=8,
+        pady=3,
+    )
+    btn_mode_actor.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
+    btn_mode_socket = tk.Button(
+        mode_bar,
+        text="Theo Socket",
+        bg="#334155",
+        fg="#CBD5E1",
+        relief=tk.FLAT,
+        font=("Segoe UI", 8, "bold"),
+        padx=8,
+        pady=3,
+    )
+    btn_mode_socket.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
     clients_list = tk.Listbox(
         left_frame,
         bg="#0B1220",
@@ -909,8 +990,8 @@ def run_gui(server: ChronoVaultSocketServer):
 
     right_frame = tk.Frame(body, bg="#1E293B")
     right_hdr = tk.Frame(right_frame, bg="#1E293B")
-    right_hdr.pack(fill=tk.X, padx=8, pady=6)
-    log_title_var = tk.StringVar(value="Nhật ký tổng hợp (Tất cả Client)")
+    right_hdr.pack(fill=tk.X, padx=8, pady=(6, 4))
+    log_title_var = tk.StringVar(value="Nhật ký tổng hợp (Tất cả)")
     tk.Label(
         right_hdr,
         textvariable=log_title_var,
@@ -920,101 +1001,280 @@ def run_gui(server: ChronoVaultSocketServer):
     ).pack(side=tk.LEFT)
     btn_show_all = tk.Button(
         right_hdr,
-        text="Xem tất cả",
+        text="Xóa bộ lọc",
         bg="#334155",
         fg="#F8FAFC",
         relief=tk.FLAT,
         font=("Segoe UI", 8, "bold"),
-        padx=8,
+        padx=10,
         pady=2,
     )
     btn_show_all.pack(side=tk.RIGHT)
+
+    filter_bar = tk.Frame(right_frame, bg="#1E293B")
+    filter_bar.pack(fill=tk.X, padx=8, pady=(0, 6))
+    tk.Label(
+        filter_bar,
+        text="Tìm nhanh:",
+        fg="#CBD5E1",
+        bg="#1E293B",
+        font=("Segoe UI", 9),
+    ).pack(side=tk.LEFT, padx=(0, 6))
+
+    search_var = tk.StringVar(value="")
+    search_entry = tk.Entry(
+        filter_bar,
+        textvariable=search_var,
+        bg="#0B1220",
+        fg="#F8FAFC",
+        insertbackground="#F8FAFC",
+        relief=tk.FLAT,
+        font=("Consolas", 9),
+    )
+    search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=4, padx=(0, 8))
+
+    FILTER_OPTIONS = [
+        "Tất cả loại",
+        "TV1_PRODUCT",
+        "TV2_INBOUND",
+        "TV3_OUTBOUND",
+        "TV4_INVENTORY",
+        "TV5_DASHBOARD",
+        "FILE (Tệp)",
+        "STRING (Chuỗi)",
+        "SESSION / PING",
+        "Cảnh báo / Lỗi",
+    ]
+    type_filter_var = tk.StringVar(value=FILTER_OPTIONS[0])
+    type_menu = tk.OptionMenu(filter_bar, type_filter_var, *FILTER_OPTIONS)
+    type_menu.configure(
+        bg="#334155",
+        fg="#F8FAFC",
+        activebackground="#475569",
+        activeforeground="#FFFFFF",
+        highlightthickness=0,
+        relief=tk.FLAT,
+        font=("Segoe UI", 8, "bold"),
+    )
+    type_menu["menu"].configure(bg="#1E293B", fg="#F8FAFC", font=("Segoe UI", 9))
+    type_menu.pack(side=tk.RIGHT)
 
     log_box = scrolledtext.ScrolledText(right_frame, bg="#0B1220", fg="#E2E8F0", font=("Consolas", 9), state=tk.DISABLED)
     log_box.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 8))
     body.add(right_frame)
 
-    all_logs: deque[str] = deque(maxlen=2000)
-    client_logs: dict[str, deque[str]] = {}
-    client_order: deque[str] = deque()
-    row_to_ep: list[str | None] = [None]
+    ANONYMOUS_ACTOR = "Chưa định danh"
+    records: deque[dict] = deque(maxlen=4000)
+    ep_to_actor: dict[str, str] = {}
+    ep_order: deque[str] = deque()
+    actor_last_seq: dict[str, int] = {}
+    row_keys: list[str | None] = [None]
     latest_active_clients: list[str] = []
-    selected_ep: str | None = None
-    max_recent_clients = 100
+    group_mode = "actor"  # "actor" | "socket"
+    selected_key: str | None = None
+    seq_counter = 0
 
-    def update_log_title():
-        if selected_ep is None:
-            log_title_var.set("Nhật ký tổng hợp (Tất cả Client)")
-            return
-        active_eps = {c.split(" ", 1)[0] for c in latest_active_clients}
-        state_lbl = "Đang kết nối" if selected_ep in active_eps else "Đã ngắt kết nối"
-        count = len(client_logs.get(selected_ep, ()))
-        log_title_var.set(f"Nhật ký Client {selected_ep} ({state_lbl} · {count} dòng)")
+    def active_ep_actor_map() -> dict[str, str]:
+        mapping: dict[str, str] = {}
+        for item in latest_active_clients:
+            ep, _, rest = item.partition(" ")
+            actor_name = ""
+            if rest.startswith("(") and rest.endswith(")"):
+                inner = rest[1:-1]
+                if " · FD #" in inner:
+                    actor_name = inner.split(" · FD #", 1)[0].strip()
+            mapping[ep] = actor_name or ep_to_actor.get(ep, "")
+        return mapping
 
-    def append_log(line: str):
+    def matches_filter(rec: dict) -> bool:
+        if selected_key is not None:
+            if group_mode == "actor":
+                rec_actor = rec["actor"] or (ANONYMOUS_ACTOR if rec["clientEp"] else "")
+                if rec_actor != selected_key:
+                    return False
+            else:
+                if rec["clientEp"] != selected_key:
+                    return False
+
+        tf = type_filter_var.get()
+        if tf != FILTER_OPTIONS[0]:
+            if tf.startswith("TV"):
+                if rec["module"] != tf:
+                    return False
+            elif tf.startswith("FILE"):
+                if rec["kind"] != "FILE":
+                    return False
+            elif tf.startswith("STRING"):
+                if rec["kind"] != "STRING":
+                    return False
+            elif tf.startswith("SESSION"):
+                if rec["kind"] not in ("CONNECT", "DISCONNECT", "PACKET"):
+                    return False
+            elif tf.startswith("Cảnh báo"):
+                if rec["kind"] not in ("WARN", "ERROR", "AUTH_FAIL"):
+                    return False
+
+        q = search_var.get().strip().lower()
+        if q:
+            haystack = f"{rec['line']} {rec['actor']} {rec['module']} {rec['clientEp'] or ''}".lower()
+            if q not in haystack:
+                return False
+        return True
+
+    def update_log_title(shown_count: int | None = None):
+        count = shown_count if shown_count is not None else sum(1 for r in records if matches_filter(r))
+        tf = type_filter_var.get()
+        q = search_var.get().strip()
+        suffix_parts = []
+        if tf != FILTER_OPTIONS[0]:
+            suffix_parts.append(tf)
+        if q:
+            suffix_parts.append(f'tìm "{q}"')
+        suffix_parts.append(f"{count} dòng")
+        suffix = " · ".join(suffix_parts)
+        if selected_key is None:
+            log_title_var.set(f"Nhật ký tổng hợp ({suffix})")
+        elif group_mode == "actor":
+            online_actors = {a for a in active_ep_actor_map().values() if a}
+            st = "Đang online" if selected_key in online_actors else "Đã thoát"
+            log_title_var.set(f"Tài khoản: {selected_key} ({st} · {suffix})")
+        else:
+            active_map = active_ep_actor_map()
+            st = "Đang kết nối" if selected_key in active_map else "Đã đóng"
+            who = active_map.get(selected_key) or ep_to_actor.get(selected_key) or ""
+            label = f"{selected_key} · {who}" if who else selected_key
+            log_title_var.set(f"Socket {label} ({st} · {suffix})")
+
+    def append_log_line(line: str):
         log_box.configure(state=tk.NORMAL)
         log_box.insert(tk.END, line + "\n")
         total_lines = int(log_box.index("end-1c").split(".")[0])
-        if total_lines > 2000:
-            log_box.delete("1.0", f"{total_lines - 1800}.0")
+        if total_lines > 4000:
+            log_box.delete("1.0", f"{total_lines - 3600}.0")
         log_box.see(tk.END)
         log_box.configure(state=tk.DISABLED)
 
-    def render_selected_logs():
-        entries = all_logs if selected_ep is None else client_logs.get(selected_ep, ())
+    def render_filtered_logs():
+        matched = [r["line"] for r in records if matches_filter(r)]
         log_box.configure(state=tk.NORMAL)
         log_box.delete("1.0", tk.END)
-        if entries:
-            log_box.insert(tk.END, "\n".join(entries) + "\n")
+        if matched:
+            log_box.insert(tk.END, "\n".join(matched) + "\n")
             log_box.see(tk.END)
         log_box.configure(state=tk.DISABLED)
-        update_log_title()
+        update_log_title(len(matched))
 
-    def rebuild_client_listbox():
-        active_eps: set[str] = set()
+    def rebuild_left_listbox():
+        active_map = active_ep_actor_map()
         clients_list.delete(0, tk.END)
-        row_to_ep.clear()
+        row_keys.clear()
 
-        clients_list.insert(tk.END, "[Tất cả Client] (Toàn bộ nhật ký)")
-        row_to_ep.append(None)
+        if group_mode == "actor":
+            left_title_var.set("Theo tài khoản (Gom mọi phiên)")
+            clients_list.insert(tk.END, f"[Tất cả tài khoản] ({len(records)} dòng)")
+            clients_list.itemconfig(0, fg="#F8FAFC")
+            row_keys.append(None)
 
-        for item in latest_active_clients:
-            ep = item.split(" ", 1)[0]
-            active_eps.add(ep)
-            clients_list.insert(tk.END, f"● {item}")
-            row_to_ep.append(ep)
+            counts: dict[str, int] = {}
+            for r in records:
+                if r["clientEp"] or r["actor"]:
+                    key = r["actor"] or ANONYMOUS_ACTOR
+                    counts[key] = counts.get(key, 0) + 1
 
-        for ep in reversed(client_order):
-            if ep not in active_eps and ep in client_logs:
-                clients_list.insert(tk.END, f"○ {ep} (Đã đóng · {len(client_logs[ep])} dòng)")
-                row_to_ep.append(ep)
+            online_actors = {a for a in active_map.values() if a}
+            all_actors = set(counts.keys()) | online_actors
+            ordered_actors = sorted(
+                all_actors,
+                key=lambda a: (0 if a in online_actors else 1, -actor_last_seq.get(a, 0), a.lower()),
+            )
+            for actor_name in ordered_actors:
+                is_on = actor_name in online_actors
+                dot = "●" if is_on else "○"
+                cnt = counts.get(actor_name, 0)
+                idx = clients_list.size()
+                clients_list.insert(tk.END, f"{dot} {actor_name} ({cnt} dòng)")
+                clients_list.itemconfig(idx, fg="#34D399" if is_on else "#94A3B8")
+                row_keys.append(actor_name)
+        else:
+            left_title_var.set("Theo phiên Socket (IP:Port)")
+            clients_list.insert(tk.END, f"[Tất cả Socket] ({len(records)} dòng)")
+            clients_list.itemconfig(0, fg="#F8FAFC")
+            row_keys.append(None)
+
+            ep_counts: dict[str, int] = {}
+            for r in records:
+                if r["clientEp"]:
+                    ep_counts[r["clientEp"]] = ep_counts.get(r["clientEp"], 0) + 1
+
+            for item in latest_active_clients:
+                ep = item.split(" ", 1)[0]
+                idx = clients_list.size()
+                clients_list.insert(tk.END, f"● {item}")
+                clients_list.itemconfig(idx, fg="#34D399")
+                row_keys.append(ep)
+
+            for ep in reversed(ep_order):
+                if ep not in active_map and ep in ep_counts:
+                    who = ep_to_actor.get(ep, "")
+                    who_part = f" · {who}" if who else ""
+                    idx = clients_list.size()
+                    clients_list.insert(tk.END, f"○ {ep}{who_part} ({ep_counts[ep]})")
+                    clients_list.itemconfig(idx, fg="#94A3B8")
+                    row_keys.append(ep)
 
         target_idx = 0
-        if selected_ep is not None and selected_ep in row_to_ep:
-            target_idx = row_to_ep.index(selected_ep)
+        if selected_key is not None and selected_key in row_keys:
+            target_idx = row_keys.index(selected_key)
         clients_list.selection_clear(0, tk.END)
         clients_list.selection_set(target_idx)
         clients_list.activate(target_idx)
         update_log_title()
 
-    def select_client_ep(new_ep: str | None):
-        nonlocal selected_ep
-        if selected_ep == new_ep:
+    def set_group_mode(new_mode: str):
+        nonlocal group_mode, selected_key
+        if group_mode == new_mode:
             return
-        selected_ep = new_ep
-        render_selected_logs()
-        rebuild_client_listbox()
+        group_mode = new_mode
+        selected_key = None
+        if group_mode == "actor":
+            btn_mode_actor.configure(bg="#2563EB", fg="#FFFFFF")
+            btn_mode_socket.configure(bg="#334155", fg="#CBD5E1")
+        else:
+            btn_mode_actor.configure(bg="#334155", fg="#CBD5E1")
+            btn_mode_socket.configure(bg="#2563EB", fg="#FFFFFF")
+        rebuild_left_listbox()
+        render_filtered_logs()
 
-    def on_client_select(_event=None):
+    def select_key(new_key: str | None):
+        nonlocal selected_key
+        if selected_key == new_key:
+            return
+        selected_key = new_key
+        render_filtered_logs()
+        rebuild_left_listbox()
+
+    def on_list_select(_event=None):
         sel = clients_list.curselection()
         if not sel:
             return
         idx = sel[0]
-        if 0 <= idx < len(row_to_ep):
-            select_client_ep(row_to_ep[idx])
+        if 0 <= idx < len(row_keys):
+            select_key(row_keys[idx])
 
-    clients_list.bind("<<ListboxSelect>>", on_client_select)
-    btn_show_all.configure(command=lambda: select_client_ep(None))
+    def reset_all_filters():
+        nonlocal selected_key
+        selected_key = None
+        search_var.set("")
+        type_filter_var.set(FILTER_OPTIONS[0])
+        rebuild_left_listbox()
+        render_filtered_logs()
+
+    btn_mode_actor.configure(command=lambda: set_group_mode("actor"))
+    btn_mode_socket.configure(command=lambda: set_group_mode("socket"))
+    clients_list.bind("<<ListboxSelect>>", on_list_select)
+    btn_show_all.configure(command=reset_all_filters)
+    search_var.trace_add("write", lambda *_a: render_filtered_logs())
+    type_filter_var.trace_add("write", lambda *_a: render_filtered_logs())
 
     def refresh_stats(stats: dict | None, clients: list[str] | None):
         nonlocal latest_active_clients
@@ -1028,38 +1288,61 @@ def run_gui(server: ChronoVaultSocketServer):
             )
         if clients is not None:
             latest_active_clients = list(clients)
-            rebuild_client_listbox()
+            rebuild_left_listbox()
 
-    def record_log(item: dict):
-        line = item["line"]
+    def record_log(item: dict) -> bool:
+        nonlocal seq_counter
+        seq_counter += 1
         ep = item.get("clientEp")
-        all_logs.append(line)
+        actor = (item.get("actor") or "").strip()
         if ep:
-            buf = client_logs.get(ep)
-            if buf is None:
-                buf = deque(maxlen=500)
-                client_logs[ep] = buf
-                client_order.append(ep)
-                active_eps = {c.split(" ", 1)[0] for c in latest_active_clients}
-                while len(client_logs) > max_recent_clients and client_order:
-                    oldest = client_order[0]
-                    if oldest != selected_ep and oldest not in active_eps:
-                        client_order.popleft()
-                        client_logs.pop(oldest, None)
-                    else:
-                        break
-            buf.append(line)
-        if selected_ep is None or selected_ep == ep:
-            append_log(line)
-            update_log_title()
+            if ep not in ep_to_actor:
+                ep_order.append(ep)
+                if len(ep_order) > 200:
+                    old_ep = ep_order.popleft()
+                    ep_to_actor.pop(old_ep, None)
+            if actor:
+                ep_to_actor[ep] = actor
+            else:
+                actor = ep_to_actor.get(ep, "")
+
+        backfilled = False
+        if ep and actor:
+            for prev in records:
+                if prev["clientEp"] == ep and not prev["actor"]:
+                    prev["actor"] = actor
+                    backfilled = True
+
+        if actor:
+            actor_last_seq[actor] = seq_counter
+        elif ep:
+            actor_last_seq[ANONYMOUS_ACTOR] = seq_counter
+
+        rec = {
+            "line": item["line"],
+            "kind": item.get("kind", "STATUS"),
+            "clientEp": ep,
+            "actor": actor,
+            "module": (item.get("module") or "").strip().upper(),
+        }
+        records.append(rec)
+        if backfilled:
+            return True
+        if matches_filter(rec):
+            append_log_line(rec["line"])
+        return False
 
     def poll():
         last_stats = None
         last_clients = None
+        needs_rerender = False
+        had_items = False
         try:
             while True:
                 item = ui_queue.get_nowait()
-                record_log(item)
+                had_items = True
+                if record_log(item):
+                    needs_rerender = True
                 if item.get("stats") is not None:
                     last_stats = item["stats"]
                 if item.get("clients") is not None:
@@ -1068,12 +1351,19 @@ def run_gui(server: ChronoVaultSocketServer):
             pass
         if last_stats is not None or last_clients is not None:
             refresh_stats(last_stats, last_clients)
+        elif had_items:
+            rebuild_left_listbox()
+        if needs_rerender:
+            render_filtered_logs()
+        elif had_items:
+            update_log_title()
         root.after(150, poll)
 
     refresh_stats(server.query_stats_dict(), [])
     startup_line = f"[{datetime.now().strftime('%H:%M:%S')}] Sẵn sàng tiếp nhận kết nối TCP Socket tại {server.primary_display_ip()}:{server.bound_port}"
-    all_logs.append(startup_line)
-    append_log(startup_line)
+    records.append({"line": startup_line, "kind": "STATUS", "clientEp": None, "actor": "", "module": ""})
+    append_log_line(startup_line)
+    rebuild_left_listbox()
     root.after(150, poll)
 
     def on_close():
