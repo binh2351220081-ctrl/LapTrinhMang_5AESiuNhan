@@ -143,7 +143,19 @@ class ReportContainerFragment : Fragment() {
                     }
                 )
             }
-            .onFailure { Toast.makeText(requireContext(), "Xuất CSV thất bại: ${it.message}", Toast.LENGTH_LONG).show() }
+            .onFailure {
+                val msg = "Xuất CSV thất bại: ${it.message}"
+                WarehouseEventSyncManager.recordClientError(
+                    context = requireContext(),
+                    module = WarehouseEventSyncManager.MODULE_TV5,
+                    eventType = "TV5_EXPORT_FAILED",
+                    aggregateId = report.type.name,
+                    actorName = actorName,
+                    errorMessage = msg,
+                    severity = "ERROR"
+                )
+                Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+            }
     }
 
     private fun returnToDashboard() {

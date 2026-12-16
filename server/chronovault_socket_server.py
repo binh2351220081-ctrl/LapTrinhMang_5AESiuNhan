@@ -679,9 +679,23 @@ class ChronoVaultSocketServer:
         safe_agg = sanitize_log_text(event["aggregateId"], 80)
         safe_actor = sanitize_log_text(extract_actor(event), 80)
         safe_summary = sanitize_log_text(extract_summary(event), 160)
+        is_client_err = False
+        sev = ""
+        if isinstance(payload_obj, dict):
+            is_client_err = bool(payload_obj.get("clientError"))
+            sev = str(payload_obj.get("severity") or "").strip().upper()
+        upper_type = safe_type.upper()
+        if not is_client_err and any(upper_type.endswith(sfx) for sfx in ("_FAILED", "_ERROR", "_DENIED", "_REJECTED", "_INVALID", "_DISCREPANCY")):
+            is_client_err = True
+        if is_client_err or sev in ("WARN", "ERROR"):
+            emit_kind = "ERROR" if sev == "ERROR" else "WARN"
+            tag_prefix = "[CLIENT ERROR]" if emit_kind == "ERROR" else "[CLIENT WARN]"
+        else:
+            emit_kind = "EVENT"
+            tag_prefix = "[EVENT]"
         self._emit(
-            "EVENT",
-            f"[EVENT] {client_ep} -> [{module}] #{sequence} {safe_type} ({safe_agg}) "
+            emit_kind,
+            f"{tag_prefix} {client_ep} -> [{module}] #{sequence} {safe_type} ({safe_agg}) "
             f"| {safe_actor}: {safe_summary} [{status_label}]",
             stats,
             client_ep=client_ep,
@@ -886,7 +900,7 @@ class ChronoVaultSocketServer:
 
 def run_gui(server: ChronoVaultSocketServer):
     import tkinter as tk
-    from tkinter import scrolledtext
+    from tkinter import ttk
 
     root = tk.Tk()
     ui_queue: queue.Queue = queue.Queue(maxsize=2000)
@@ -898,8 +912,37 @@ def run_gui(server: ChronoVaultSocketServer):
         root.destroy()
         raise
     root.title("ChronoVault WMS — Standalone TCP Socket Server")
-    root.geometry("1120x680")
+    root.geometry("1260x720")
     root.configure(bg="#0F172A")
+
+    style = ttk.Style(root)
+    try:
+        style.theme_use("clam")
+    except tk.TclError:
+        pass
+    style.configure(
+        "CVLT.Treeview",
+        background="#0B1220",
+        foreground="#E2E8F0",
+        fieldbackground="#0B1220",
+        rowheight=26,
+        font=("Consolas", 9),
+        borderwidth=0,
+    )
+    style.configure(
+        "CVLT.Treeview.Heading",
+        background="#1E293B",
+        foreground="#D4AF37",
+        font=("Segoe UI", 9, "bold"),
+        relief="flat",
+        padding=(6, 6),
+    )
+    style.map(
+        "CVLT.Treeview",
+        background=[("selected", "#1D4ED8")],
+        foreground=[("selected", "#FFFFFF")],
+    )
+    style.map("CVLT.Treeview.Heading", background=[("active", "#334155")])
 
     header = tk.Frame(root, bg="#1E293B", padx=16, pady=12)
     header.pack(fill=tk.X)
@@ -1059,8 +1102,60 @@ def run_gui(server: ChronoVaultSocketServer):
     type_menu["menu"].configure(bg="#1E293B", fg="#F8FAFC", font=("Segoe UI", 9))
     type_menu.pack(side=tk.RIGHT)
 
-    log_box = scrolledtext.ScrolledText(right_frame, bg="#0B1220", fg="#E2E8F0", font=("Consolas", 9), state=tk.DISABLED)
-    log_box.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 8))
+    table_wrap = tk.Frame(right_frame, bg="#0B1220")
+    table_wrap.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 6))
+
+    columns = ("time", "level", "module", "client", "actor", "detail")
+    log_tree = ttk.Treeview(
+        table_wrap,
+        columns=columns,
+        show="headings",
+        style="CVLT.Treeview",
+        selectmode="browse",
+    )
+    col_specs = [
+        ("time", "Thời gian", 76, False, tk.CENTER),
+        ("level", "Loại", 112, False, tk.CENTER),
+        ("module", "Phân hệ", 116, False, tk.CENTER),
+        ("client", "Client / Socket", 132, False, tk.W),
+        ("actor", "Tài khoản", 155, False, tk.W),
+        ("detail", "Nội dung chi tiết", 420, True, tk.W),
+    ]
+    for col_id, col_title, col_width, col_stretch, col_anchor in col_specs:
+        log_tree.heading(col_id, text=col_title, anchor=col_anchor)
+        log_tree.column(col_id, width=col_width, minwidth=64, stretch=col_stretch, anchor=col_anchor)
+
+    log_tree.tag_configure("warn", foreground="#FBBF24", background="#231D0F")
+    log_tree.tag_configure("error", foreground="#F87171", background="#291316")
+    log_tree.tag_configure("file", foreground="#38BDF8", background="#0B1829")
+    log_tree.tag_configure("session", foreground="#34D399", background="#0C201B")
+    log_tree.tag_configure("disconnect", foreground="#94A3B8", background="#0B1220")
+    log_tree.tag_configure("even", foreground="#E2E8F0", background="#0B1220")
+    log_tree.tag_configure("odd", foreground="#E2E8F0", background="#0F172A")
+
+    vsb = ttk.Scrollbar(table_wrap, orient=tk.VERTICAL, command=log_tree.yview)
+    hsb = ttk.Scrollbar(table_wrap, orient=tk.HORIZONTAL, command=log_tree.xview)
+    log_tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+    log_tree.grid(row=0, column=0, sticky="nsew")
+    vsb.grid(row=0, column=1, sticky="ns")
+    hsb.grid(row=1, column=0, sticky="ew")
+    table_wrap.rowconfigure(0, weight=1)
+    table_wrap.columnconfigure(0, weight=1)
+
+    detail_var = tk.StringVar(value="Nhấn vào bất kỳ hàng nào trong bảng để xem trọn vẹn nội dung chi tiết.")
+    detail_bar = tk.Label(
+        right_frame,
+        textvariable=detail_var,
+        bg="#0F172A",
+        fg="#CBD5E1",
+        font=("Consolas", 9),
+        anchor="w",
+        justify=tk.LEFT,
+        padx=10,
+        pady=6,
+        wraplength=860,
+    )
+    detail_bar.pack(fill=tk.X, padx=8, pady=(0, 8))
     body.add(right_frame)
 
     ANONYMOUS_ACTOR = "Chưa định danh"
@@ -1145,23 +1240,78 @@ def run_gui(server: ChronoVaultSocketServer):
             label = f"{selected_key} · {who}" if who else selected_key
             log_title_var.set(f"Socket {label} ({st} · {suffix})")
 
-    def append_log_line(line: str):
-        log_box.configure(state=tk.NORMAL)
-        log_box.insert(tk.END, line + "\n")
-        total_lines = int(log_box.index("end-1c").split(".")[0])
-        if total_lines > 4000:
-            log_box.delete("1.0", f"{total_lines - 3600}.0")
-        log_box.see(tk.END)
-        log_box.configure(state=tk.DISABLED)
+    def kind_to_tag(kind: str, row_index: int = 0) -> str:
+        if kind in ("ERROR", "AUTH_FAIL"):
+            return "error"
+        if kind == "WARN":
+            return "warn"
+        if kind == "FILE":
+            return "file"
+        if kind == "CONNECT":
+            return "session"
+        if kind == "DISCONNECT":
+            return "disconnect"
+        return "even" if row_index % 2 == 0 else "odd"
+
+    def parse_row_cells(rec: dict) -> tuple[str, str, str, str, str, str]:
+        raw = rec["line"]
+        time_str = "--:--:--"
+        rest = raw
+        m_ts = re.match(r"^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$", raw)
+        if m_ts:
+            time_str, rest = m_ts.group(1), m_ts.group(2)
+
+        level_str = rec.get("kind") or "STATUS"
+        m_tag = re.match(r"^\[([^\]]+)\]\s*(.*)$", rest)
+        if m_tag:
+            level_str, rest = m_tag.group(1), m_tag.group(2)
+
+        ep = rec.get("clientEp") or ""
+        if ep and rest.startswith(ep):
+            rest = rest[len(ep):].lstrip(" :->")
+        mod = rec.get("module") or ""
+        if mod and rest.startswith(f"[{mod}]"):
+            rest = rest[len(mod) + 2:].strip()
+
+        display_mod = mod or ("SOCKET" if ep else "SYSTEM")
+        display_ep = ep or "Server"
+        display_actor = rec.get("actor") or ("—" if not ep else ANONYMOUS_ACTOR)
+        return (time_str, level_str, display_mod, display_ep, display_actor, rest)
+
+    row_item_to_full: dict[str, str] = {}
+
+    def on_tree_select(_event=None):
+        sel = log_tree.selection()
+        if not sel:
+            return
+        full_text = row_item_to_full.get(sel[0], "")
+        if full_text:
+            detail_var.set(full_text)
+
+    log_tree.bind("<<TreeviewSelect>>", on_tree_select)
+
+    def append_log_row(rec: dict):
+        children = log_tree.get_children()
+        tag = kind_to_tag(rec["kind"], len(children))
+        iid = log_tree.insert("", tk.END, values=parse_row_cells(rec), tags=(tag,))
+        row_item_to_full[iid] = rec["line"]
+        if len(children) >= 4000:
+            for old_id in children[:400]:
+                log_tree.delete(old_id)
+                row_item_to_full.pop(old_id, None)
+        log_tree.see(iid)
 
     def render_filtered_logs():
-        matched = [r["line"] for r in records if matches_filter(r)]
-        log_box.configure(state=tk.NORMAL)
-        log_box.delete("1.0", tk.END)
-        if matched:
-            log_box.insert(tk.END, "\n".join(matched) + "\n")
-            log_box.see(tk.END)
-        log_box.configure(state=tk.DISABLED)
+        matched = [r for r in records if matches_filter(r)]
+        log_tree.delete(*log_tree.get_children())
+        row_item_to_full.clear()
+        last_iid = None
+        for idx, rec in enumerate(matched):
+            tag = kind_to_tag(rec["kind"], idx)
+            last_iid = log_tree.insert("", tk.END, values=parse_row_cells(rec), tags=(tag,))
+            row_item_to_full[last_iid] = rec["line"]
+        if last_iid is not None:
+            log_tree.see(last_iid)
         update_log_title(len(matched))
 
     def rebuild_left_listbox():
@@ -1329,7 +1479,7 @@ def run_gui(server: ChronoVaultSocketServer):
         if backfilled:
             return True
         if matches_filter(rec):
-            append_log_line(rec["line"])
+            append_log_row(rec)
         return False
 
     def poll():
@@ -1361,8 +1511,9 @@ def run_gui(server: ChronoVaultSocketServer):
 
     refresh_stats(server.query_stats_dict(), [])
     startup_line = f"[{datetime.now().strftime('%H:%M:%S')}] Sẵn sàng tiếp nhận kết nối TCP Socket tại {server.primary_display_ip()}:{server.bound_port}"
-    records.append({"line": startup_line, "kind": "STATUS", "clientEp": None, "actor": "", "module": ""})
-    append_log_line(startup_line)
+    startup_rec = {"line": startup_line, "kind": "STATUS", "clientEp": None, "actor": "", "module": ""}
+    records.append(startup_rec)
+    append_log_row(startup_rec)
     rebuild_left_listbox()
     root.after(150, poll)
 

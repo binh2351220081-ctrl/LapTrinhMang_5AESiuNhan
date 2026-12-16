@@ -12,7 +12,7 @@ class InboundRepository(private val db: ChronoVaultDatabase) {
     private val dao get() = db.inboundDao()
     private fun now() = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
     private fun requireWarehouseOperator(role: String) {
-        require(role in setOf("SYSTEM_ADMIN", "STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF")) {
+        require(role in setOf("STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF")) {
             "Tài khoản này không có quyền tác nghiệp nhập kho."
         }
     }
@@ -108,7 +108,7 @@ class InboundRepository(private val db: ChronoVaultDatabase) {
     suspend fun approve(receiptCode: String, actor: String, role: String) = db.withTransaction {
         val receipt = dao.getReceipt(receiptCode) ?: error("Không tìm thấy phiếu nhập")
         require(receipt.status == "DRAFT") { "Phiếu không còn ở trạng thái nháp" }
-        require(role in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")) { "Chỉ Thủ kho hoặc Chủ cửa hàng được duyệt nhập" }
+        require(role in setOf("WAREHOUSE_MANAGER", "STORE_OWNER")) { "Chỉ Thủ kho hoặc Chủ cửa hàng được duyệt nhập" }
         require(receipt.createdBy.isBlank() || !receipt.createdBy.equals(actor, ignoreCase = true)) { "Người lập phiếu không được tự duyệt (kiểm soát hai người)" }
         val scans = dao.getScans(receiptCode)
         require(scans.size == receipt.expectedPieces) { "Cần quét đủ ${receipt.expectedPieces} serial; hiện có ${scans.size}" }

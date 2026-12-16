@@ -171,15 +171,27 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
                     ipAddress = "192.168.1.104 - Audit Terminal"
                 )
             )
-            WarehouseEventSyncManager.recordAndSync(
-                context = getApplication(),
-                module = WarehouseEventSyncManager.MODULE_TV4,
-                eventType = "TV4_STOCK_AUDITED",
-                aggregateId = targetBin,
-                actorName = actorName,
-                summary = "Kiểm kê $targetBin: Khớp ${matched.size} | Thừa ${surplus.size} | Thiếu ${deficit.size}",
-                extras = mapOf("targetBin" to targetBin, "matched" to matched.size, "surplus" to surplus.size, "deficit" to deficit.size)
-            )
+            if (surplus.isNotEmpty() || deficit.isNotEmpty()) {
+                WarehouseEventSyncManager.recordClientError(
+                    context = getApplication(),
+                    module = WarehouseEventSyncManager.MODULE_TV4,
+                    eventType = "TV4_AUDIT_DISCREPANCY",
+                    aggregateId = targetBin,
+                    actorName = actorName,
+                    errorMessage = "Cảnh báo lệch kiểm kê $targetBin: Khớp ${matched.size} | Thừa ${surplus.size} | Thiếu ${deficit.size}",
+                    extras = mapOf("targetBin" to targetBin, "matched" to matched.size, "surplus" to surplus.size, "deficit" to deficit.size)
+                )
+            } else {
+                WarehouseEventSyncManager.recordAndSync(
+                    context = getApplication(),
+                    module = WarehouseEventSyncManager.MODULE_TV4,
+                    eventType = "TV4_STOCK_AUDITED",
+                    aggregateId = targetBin,
+                    actorName = actorName,
+                    summary = "Kiểm kê $targetBin khớp 100%: ${matched.size} chiếc",
+                    extras = mapOf("targetBin" to targetBin, "matched" to matched.size, "surplus" to 0, "deficit" to 0)
+                )
+            }
         }
     }
 }

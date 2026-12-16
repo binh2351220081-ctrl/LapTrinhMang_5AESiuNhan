@@ -217,6 +217,36 @@ object WarehouseEventSyncManager {
         }
     }
 
+    /**
+     * Ghi nhận & đẩy cảnh báo / lỗi thao tác nghiệp vụ từ App Android (đăng nhập sai mật khẩu,
+     * quét sai Serial, vượt công nợ/hạn mức, trái quyền RBAC, kiểm kê lệch...) lên TCP Socket Server
+     * để cửa sổ Server GUI hiển thị nổi bật màu cảnh báo và lọc được trong mục "Cảnh báo / Lỗi".
+     */
+    fun recordClientError(
+        context: Context,
+        module: String,
+        eventType: String,
+        aggregateId: String,
+        actorName: String,
+        errorMessage: String,
+        severity: String = "WARN",
+        extras: Map<String, Any?> = emptyMap()
+    ) {
+        val merged = LinkedHashMap<String, Any?>()
+        merged.putAll(extras)
+        merged["clientError"] = true
+        merged["severity"] = severity.uppercase()
+        recordAndSync(
+            context = context,
+            module = module,
+            eventType = eventType,
+            aggregateId = aggregateId.ifBlank { module },
+            actorName = actorName.ifBlank { "Khách chưa đăng nhập" },
+            summary = errorMessage.trim().ifBlank { "Lỗi thao tác nghiệp vụ trên Client" },
+            extras = merged
+        )
+    }
+
     /** Đẩy ngay các sự kiện đang chờ trong Room (outbound_sync_events) qua TCP Socket (gộp an toàn không mất wakeup). */
     fun flushPending(context: Context) {
         val appContext = context.applicationContext

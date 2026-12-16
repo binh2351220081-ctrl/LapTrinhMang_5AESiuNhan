@@ -36,6 +36,7 @@ import com.example.chronovaultwms.core.auth.SessionManager
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
 import com.example.chronovaultwms.core.database.DealerEntity
 import com.example.chronovaultwms.core.database.OutboundOrderEntity
+import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 import com.example.chronovaultwms.databinding.FragmentOutboundOrderBinding
 import com.example.chronovaultwms.product.ProductListFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -678,6 +679,16 @@ class OutboundOrderFragment : Fragment() {
             input.error = message
             input.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.RED)
             feedback(error = true)
+            if (isAdded) {
+                WarehouseEventSyncManager.recordClientError(
+                    context = requireContext(),
+                    module = WarehouseEventSyncManager.MODULE_TV3,
+                    eventType = "TV3_SERIAL_SCAN_FAILED",
+                    aggregateId = order.orderCode,
+                    actorName = actor().name,
+                    errorMessage = "Quét đối soát Serial lỗi (${order.orderCode}): $message"
+                )
+            }
         }
         val progress = form.label("")
         val scanned = previousScans.toMutableSet()
@@ -922,7 +933,22 @@ $serialListText
         fields.forEach { if (it.text.toString().isBlank()) { it.error = "Thông tin bắt buộc"; valid = false } }
         return valid
     }
-    private fun notify(message: String, error: Boolean = false) { if (isAdded) { if (error) view?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); Toast.makeText(requireContext(), message, if (error) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() } }
+    private fun notify(message: String, error: Boolean = false) {
+        if (isAdded) {
+            if (error) {
+                view?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                WarehouseEventSyncManager.recordClientError(
+                    context = requireContext(),
+                    module = WarehouseEventSyncManager.MODULE_TV3,
+                    eventType = "TV3_OPERATION_FAILED",
+                    aggregateId = "TV3_OUTBOUND",
+                    actorName = actor().name,
+                    errorMessage = message
+                )
+            }
+            Toast.makeText(requireContext(), message, if (error) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+        }
+    }
     private fun roleLabel(role: String) = when (role) { "OPERATIONS_STAFF" -> "Nhân viên kho"; "WAREHOUSE_MANAGER" -> "Thủ kho"; "STORE_OWNER" -> "Chủ kho"; "SYSTEM_ADMIN" -> "Quản trị hệ thống — xem"; "ACCOUNTANT" -> "Kế toán"; else -> "Chưa xác thực" }
 
     private inner class Form {

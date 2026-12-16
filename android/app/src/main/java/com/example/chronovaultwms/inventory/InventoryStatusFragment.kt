@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.chronovaultwms.R
 import com.example.chronovaultwms.core.auth.SessionManager
 import com.example.chronovaultwms.core.database.SerialEntity
+import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 import com.google.android.material.tabs.TabLayout
 
 class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
@@ -38,6 +39,15 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
             if (canManageQuality) {
                 showChangeQualityDialog(serial)
             } else {
+                val s = SessionManager(requireContext())
+                WarehouseEventSyncManager.recordClientError(
+                    context = requireContext(),
+                    module = WarehouseEventSyncManager.MODULE_TV4,
+                    eventType = "TV4_QC_DENIED",
+                    aggregateId = serial.serialNumber,
+                    actorName = s.getFullName() ?: s.getUsername() ?: "Nhân viên kho",
+                    errorMessage = "Từ chối đổi trạng thái QC ${serial.serialNumber} (vai trò ${s.getRole()} không có quyền)"
+                )
                 Toast.makeText(requireContext(), "Chỉ Thủ kho hoặc Quản lý mới có quyền đổi trạng thái QC / cách ly hàng lỗi.", Toast.LENGTH_SHORT).show()
             }
         }

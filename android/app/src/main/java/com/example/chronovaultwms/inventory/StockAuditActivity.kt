@@ -14,6 +14,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.chronovaultwms.R
 import com.example.chronovaultwms.core.auth.SessionManager
+import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
 
 class StockAuditActivity : AppCompatActivity() {
 
@@ -43,6 +44,14 @@ class StockAuditActivity : AppCompatActivity() {
         val actorName = sessionManager.getFullName() ?: "Võ Công Tâm"
         val role = sessionManager.getRole().orEmpty()
         if (role !in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")) {
+            WarehouseEventSyncManager.recordClientError(
+                context = this,
+                module = WarehouseEventSyncManager.MODULE_TV4,
+                eventType = "TV4_AUDIT_DENIED",
+                aggregateId = "BLIND_AUDIT",
+                actorName = actorName,
+                errorMessage = "Từ chối truy cập Kiểm kê kho mù (vai trò $role không có quyền)"
+            )
             Toast.makeText(this, "Chỉ Thủ kho, Chủ kho hoặc Quản trị mới có quyền chủ trì kiểm kê.", Toast.LENGTH_LONG).show()
             finish()
             return

@@ -362,6 +362,15 @@ class ProductListFragment : Fragment() {
                                 .commit()
                         }
                     } else {
+                        WarehouseEventSyncManager.recordClientError(
+                            context = requireContext(),
+                            module = WarehouseEventSyncManager.MODULE_TV1,
+                            eventType = "TV1_LOGIN_FAILED",
+                            aggregateId = usernameInput.ifBlank { "unknown" },
+                            actorName = usernameInput.ifBlank { "Khách chưa đăng nhập" },
+                            errorMessage = "Đăng nhập thất bại: Sai tên đăng nhập hoặc mật khẩu ($usernameInput)",
+                            severity = "ERROR"
+                        )
                         Toast.makeText(
                             requireContext(),
                             "Sai tên đăng nhập hoặc mật khẩu!",
@@ -384,6 +393,16 @@ class ProductListFragment : Fragment() {
             val p = dialogBinding.etLoginPassword.text.toString().trim()
             if (u.isNotEmpty() && p.isNotEmpty()) {
                 performLogin(u, p)
+            } else {
+                WarehouseEventSyncManager.recordClientError(
+                    context = requireContext(),
+                    module = WarehouseEventSyncManager.MODULE_TV1,
+                    eventType = "TV1_LOGIN_FAILED",
+                    aggregateId = u.ifBlank { "empty" },
+                    actorName = u.ifBlank { "Khách chưa đăng nhập" },
+                    errorMessage = "Đăng nhập thất bại: Chưa nhập đủ tên đăng nhập hoặc mật khẩu"
+                )
+                Toast.makeText(requireContext(), "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -680,15 +699,18 @@ class ProductListFragment : Fragment() {
 
             if (sku.isEmpty()) {
                 dialogBinding.tilSku.error = "Vui lòng nhập mã SKU"
+                WarehouseEventSyncManager.recordClientError(requireContext(), WarehouseEventSyncManager.MODULE_TV1, "TV1_PRODUCT_INVALID", "SKU_EMPTY", sessionManager.getFullName() ?: "Admin", "Lỗi khai báo sản phẩm: Thiếu mã SKU")
                 return@setOnClickListener
             }
             if (name.isEmpty()) {
                 dialogBinding.tilName.error = "Vui lòng nhập tên mẫu đồng hồ"
+                WarehouseEventSyncManager.recordClientError(requireContext(), WarehouseEventSyncManager.MODULE_TV1, "TV1_PRODUCT_INVALID", sku, sessionManager.getFullName() ?: "Admin", "Lỗi khai báo sản phẩm ($sku): Thiếu tên mẫu đồng hồ")
                 return@setOnClickListener
             }
             val wholesalePrice = wholesalePriceStr.toDoubleOrNull()
             if (wholesalePrice == null || wholesalePrice <= 0) {
                 dialogBinding.tilWholesalePrice.error = "Giá sỉ không hợp lệ"
+                WarehouseEventSyncManager.recordClientError(requireContext(), WarehouseEventSyncManager.MODULE_TV1, "TV1_PRODUCT_INVALID", sku, sessionManager.getFullName() ?: "Admin", "Lỗi khai báo sản phẩm ($sku): Giá sỉ không hợp lệ ($wholesalePriceStr)")
                 return@setOnClickListener
             }
             val retailPrice = retailPriceStr.toDoubleOrNull() ?: (wholesalePrice * 1.15)

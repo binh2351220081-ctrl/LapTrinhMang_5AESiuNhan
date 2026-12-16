@@ -38,7 +38,7 @@ class InboundReceiptFragment : Fragment() {
     private lateinit var session: SessionManager
     private lateinit var adapter: InboundReceiptAdapter
     private val money = NumberFormat.getNumberInstance(Locale("vi", "VN"))
-    private val canOperate: Boolean get() = session.getRole() in setOf("SYSTEM_ADMIN", "STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF")
+    private val canOperate: Boolean get() = session.getRole() in setOf("STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF")
     private val canPaySupplier: Boolean get() = session.getRole() in setOf("ACCOUNTANT", "STORE_OWNER")
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -57,7 +57,7 @@ class InboundReceiptFragment : Fragment() {
             ::deleteReceipt,
             actor(),
             canOperate,
-            role() in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")
+            role() in setOf("WAREHOUSE_MANAGER", "STORE_OWNER")
         )
         binding.rvInboundReceipts.layoutManager = LinearLayoutManager(requireContext())
         binding.rvInboundReceipts.adapter = adapter
@@ -138,7 +138,7 @@ class InboundReceiptFragment : Fragment() {
                                     syncTv2("TV2_SUPPLIER_CREATED", supplier.supplierCode, "Thêm NCC ${supplier.legalName} (MST: ${supplier.taxCode})", mapOf("supplierCode" to supplier.supplierCode))
                                     dialog.dismiss(); toast("Đã lưu nhà cung cấp"); refresh()
                                 }
-                                .onFailure { toast(it.message ?: "Không lưu được nhà cung cấp") }
+                                .onFailure { val m = it.message ?: "Không lưu được nhà cung cấp"; syncTv2Error("TV2_SUPPLIER_FAILED", supplier.supplierCode.ifBlank { "SUPPLIER" }, m); toast(m) }
                         }
                     }
                 }
@@ -195,7 +195,7 @@ class InboundReceiptFragment : Fragment() {
                                 syncTv2("TV2_PO_CREATED", order.purchaseOrderCode, "Lập đơn mua ${order.productCode} (${pieces} chiếc) - ${order.supplierName}", mapOf("productCode" to order.productCode, "quantity" to pieces))
                                 dialog.dismiss(); toast("Đã tạo ${order.purchaseOrderCode} · ${pieces} chiếc"); refresh()
                             }
-                            .onFailure { toast(it.message ?: "Không thể tạo đơn mua") }
+                            .onFailure { val m = it.message ?: "Không thể tạo đơn mua"; syncTv2Error("TV2_PO_FAILED", order.purchaseOrderCode, m); toast(m) }
                     }
                 }
             }
@@ -247,7 +247,7 @@ class InboundReceiptFragment : Fragment() {
                                 syncTv2("TV2_RECEIPT_CREATED", record.receiptCode, "Lập phiếu nhập ${record.productCode} (${pieces} chiếc) theo ${order.purchaseOrderCode}", mapOf("productCode" to record.productCode, "quantity" to pieces, "poCode" to order.purchaseOrderCode))
                                 dialog.dismiss(); toast("Đã tạo phiếu ${record.receiptCode} theo ${order.purchaseOrderCode}. Quét đủ $pieces serial để duyệt."); refresh()
                             }
-                            .onFailure { toast(it.message ?: "Thông tin phiếu nhập không hợp lệ") }
+                            .onFailure { val m = it.message ?: "Thông tin phiếu nhập không hợp lệ"; syncTv2Error("TV2_RECEIPT_FAILED", record.receiptCode, m); toast(m) }
                     }
                 }
             }
@@ -307,7 +307,7 @@ class InboundReceiptFragment : Fragment() {
                             syncTv2("TV2_SUPPLIER_PAID", supplier.supplierCode, "Thanh toán NCC ${supplier.legalName}: ${money.format(value)} VNĐ", mapOf("amount" to value, "method" to method.selectedItem.toString()))
                             dialog.dismiss(); toast("Đã ghi nhận thanh toán ${money.format(value)} VNĐ"); refresh()
                         }
-                        .onFailure { toast(it.message ?: "Không thể ghi nhận thanh toán") }
+                        .onFailure { val m = it.message ?: "Không thể ghi nhận thanh toán"; syncTv2Error("TV2_PAYMENT_FAILED", supplier.supplierCode, m); toast(m) }
                 }
             } }
             dialog.show()
@@ -336,7 +336,7 @@ class InboundReceiptFragment : Fragment() {
                                 syncTv2("TV2_SUPPLIER_RETURNED", serialCode, "Trả hàng lỗi $serialCode cho ${chosenSupplier.legalName} (giảm trừ ${money.format(creditVal)} VNĐ)", mapOf("serialNumber" to serialCode, "supplierCode" to chosenSupplier.supplierCode))
                                 toast("Đã ghi nhận trả hàng và cập nhật tồn/công nợ"); refresh()
                             }
-                            .onFailure { toast(it.message ?: "Không thể lập phiếu trả") }
+                            .onFailure { val m = it.message ?: "Không thể lập phiếu trả"; syncTv2Error("TV2_RETURN_FAILED", serialCode.ifBlank { chosenSupplier.supplierCode }, m); toast(m) }
                     }
                 }.show()
         }
@@ -375,7 +375,7 @@ class InboundReceiptFragment : Fragment() {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val serial = serialInput.text.toString().trim()
-                if (serial.isBlank()) { serialInput.error = "Bắt buộc nhập serial"; return@setOnClickListener }
+                if (serial.isBlank()) { serialInput.error = "Bắt buộc nhập serial"; syncTv2Error("TV2_SERIAL_SCAN_FAILED", receipt.receiptCode, "Lỗi quét nhập kho (${receipt.receiptCode}): Để trống mã Serial"); return@setOnClickListener }
                 saveScannedSerial(receipt, serial)
                 dialog.dismiss()
             }
@@ -390,7 +390,7 @@ class InboundReceiptFragment : Fragment() {
                     syncTv2("TV2_SERIAL_SCANNED", serial, "Quét Serial $serial vào phiếu ${receipt.receiptCode} (${receipt.productCode})", mapOf("serialNumber" to serial, "receiptCode" to receipt.receiptCode, "productCode" to receipt.productCode))
                     toast("Đã nhận serial $serial"); refresh()
                 }
-                .onFailure { toast(it.message ?: "Không thể thêm serial") }
+                .onFailure { val m = it.message ?: "Không thể thêm serial"; syncTv2Error("TV2_SERIAL_SCAN_FAILED", serial.ifBlank { receipt.receiptCode }, "Quét Serial lỗi (${receipt.receiptCode}): $m"); toast(m) }
         }
     }
 
@@ -404,7 +404,7 @@ class InboundReceiptFragment : Fragment() {
                             syncTv2("TV2_RECEIPT_APPROVED", receipt.receiptCode, "Duyệt nhập ${receipt.expectedPieces} chiếc ${receipt.productCode} · vốn ${money.format(cost)} VNĐ/chiếc", mapOf("productCode" to receipt.productCode, "quantity" to receipt.expectedPieces, "unitCost" to cost))
                             toast("Đã duyệt · giá vốn đích danh ${money.format(cost)} VNĐ/chiếc"); refresh()
                         }
-                        .onFailure { toast(it.message ?: "Không thể duyệt phiếu") }
+                        .onFailure { val m = it.message ?: "Không thể duyệt phiếu"; syncTv2Error("TV2_RECEIPT_APPROVE_FAILED", receipt.receiptCode, "Duyệt phiếu lỗi (${receipt.receiptCode}): $m"); toast(m) }
                 }
             }.show()
     }
@@ -419,7 +419,7 @@ class InboundReceiptFragment : Fragment() {
                 viewLifecycleOwner.lifecycleScope.launch {
                     runCatching { repository.deleteDraft(receipt.receiptCode, actor(), role()) }
                         .onSuccess { toast("Đã xóa phiếu nháp"); refresh() }
-                        .onFailure { toast(it.message ?: "Không xóa được phiếu") }
+                        .onFailure { val m = it.message ?: "Không xóa được phiếu"; syncTv2Error("TV2_RECEIPT_DELETE_FAILED", receipt.receiptCode, m); toast(m) }
                 }
             }.show()
     }
@@ -438,6 +438,17 @@ class InboundReceiptFragment : Fragment() {
     private fun actor() = session.getFullName().orEmpty().ifBlank { session.getUsername().orEmpty() }.ifBlank { "Nguyễn Đắc Quân" }
     private fun role() = session.getRole().orEmpty()
     private fun toast(message: String) = Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+    private fun syncTv2Error(eventType: String, aggregateId: String, message: String) {
+        WarehouseEventSyncManager.recordClientError(
+            context = requireContext(),
+            module = WarehouseEventSyncManager.MODULE_TV2,
+            eventType = eventType,
+            aggregateId = aggregateId,
+            actorName = actor(),
+            errorMessage = message
+        )
+    }
+
     private fun syncTv2(eventType: String, aggregateId: String, summary: String, extras: Map<String, Any?> = emptyMap()) {
         WarehouseEventSyncManager.recordAndSync(
             context = requireContext(),
