@@ -7,7 +7,7 @@ import com.example.chronovaultwms.core.database.ProductEntity
 import com.example.chronovaultwms.core.database.SerialEntity
 import java.util.Locale
 
-data class OutboundActor(val name: String, val role: String)
+data class OutboundActor(val name: String, val role: String, val username: String = "")
 
 data class OutboundLineRequest(val productCode: String, val isBox: Boolean, val quantity: Int)
 
@@ -55,28 +55,62 @@ data class OutboundDocument(
 
 /** Pure invariants also used by unit tests; no Android/session fallback grants mutation access. */
 object WarehouseOutboundRules {
-    fun canPrint(actor: OutboundActor) = actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER")
-    fun requirePrinter(actor: OutboundActor) { require(canPrint(actor)) { "Chỉ Nhân viên kho/Thủ kho được in phiếu; tài khoản này chỉ được xem." } }
+    private fun isOutboundOps(actor: OutboundActor): Boolean =
+        com.example.chronovaultwms.core.auth.WorkflowRolePolicy.isOutboundSpecialist(actor.role, actor.username)
+
+    fun canPrint(actor: OutboundActor) =
+        actor.name.isNotBlank() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canPrintOutbound(actor.role, actor.username)
+
+    fun requirePrinter(actor: OutboundActor) {
+        require(canPrint(actor)) { "Chỉ Nhân viên xuất kho hoặc Thủ kho được in phiếu xuất." }
+    }
+
     fun requireReceiptDraftCreator(actor: OutboundActor) {
-        require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "ACCOUNTANT", "STORE_OWNER")) { "Bạn không có quyền lập phiếu thu nháp." }
+        require(actor.name.isNotBlank() && (isOutboundOps(actor) || actor.role in setOf("ACCOUNTANT", "STORE_OWNER"))) {
+            "Chỉ Nhân viên xuất kho, Kế toán hoặc Chủ cửa hàng được lập phiếu thu nháp."
+        }
     }
+
     fun requireDealerEditor(actor: OutboundActor) {
-        require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "ACCOUNTANT", "STORE_OWNER")) { "Chỉ Nhân viên kho, Kế toán hoặc Chủ kho được sửa hồ sơ đại lý." }
+        require(actor.name.isNotBlank() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canEditDealerProfile(actor.role, actor.username)) {
+            "Chỉ Nhân viên xuất kho, Kế toán hoặc Chủ cửa hàng được sửa hồ sơ đại lý."
+        }
     }
+
     fun requireDraftCreator(actor: OutboundActor) {
-        require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "STORE_OWNER")) { "Chỉ Nhân viên kho hoặc Chủ kho được lập lệnh xuất." }
+        require(actor.name.isNotBlank() && isOutboundOps(actor)) {
+            "Chỉ Nhân viên xuất kho chuyên trách được lập lệnh xuất kho nháp (Chủ cửa hàng chỉ duyệt cấp cao)."
+        }
     }
+
     fun requireOrderEditor(actor: OutboundActor) {
-        require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "ACCOUNTANT", "STORE_OWNER")) { "Bạn không có quyền sửa lệnh xuất." }
+        require(actor.name.isNotBlank() && (isOutboundOps(actor) || actor.role in setOf("ACCOUNTANT", "STORE_OWNER"))) {
+            "Chỉ Nhân viên xuất kho, Kế toán hoặc Chủ cửa hàng được sửa điều khoản/logistics lệnh nháp."
+        }
     }
+
     fun requireOperator(actor: OutboundActor) {
-        require(actor.name.isNotBlank() && actor.role in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "STORE_OWNER")) { "Bạn không có quyền tác nghiệp xuất kho." }
+        require(actor.name.isNotBlank() && isOutboundOps(actor)) {
+            "Chỉ Nhân viên xuất kho chuyên trách được soạn hàng, quét Serial và xác nhận xuất bến."
+        }
     }
+
+    fun requireCancelPermitted(actor: OutboundActor) {
+        require(actor.name.isNotBlank() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canCancelOutboundOrder(actor.role, actor.username)) {
+            "Chỉ Nhân viên xuất kho, Kế toán hoặc Chủ cửa hàng được hủy lệnh xuất."
+        }
+    }
+
     fun requireManager(actor: OutboundActor) {
-        require(actor.name.isNotBlank() && actor.role in setOf("WAREHOUSE_MANAGER", "STORE_OWNER")) { "Thao tác cần Thủ kho hoặc Chủ kho xác nhận." }
+        require(actor.name.isNotBlank() && actor.role in setOf("WAREHOUSE_MANAGER", "STORE_OWNER")) {
+            "Thao tác kho vật lý này cần Thủ kho hoặc Chủ cửa hàng xác nhận."
+        }
     }
+
     fun requireFinanceApprover(actor: OutboundActor) {
-        require(actor.name.isNotBlank() && actor.role in setOf("ACCOUNTANT", "STORE_OWNER")) { "Thao tác tài chính cần Kế toán hoặc Chủ kho xác nhận." }
+        require(actor.name.isNotBlank() && actor.role in setOf("ACCOUNTANT", "STORE_OWNER")) {
+            "Thao tác tài chính & duyệt hạn mức cần Kế toán hoặc Chủ cửa hàng xác nhận."
+        }
     }
     fun convertQuantity(quantity: Int, isBox: Boolean, conversionRate: Int): Int {
         require(quantity > 0 && conversionRate > 0) { "Số lượng và hệ số quy đổi phải lớn hơn 0." }

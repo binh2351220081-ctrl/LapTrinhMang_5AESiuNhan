@@ -311,7 +311,7 @@ class OutboundRepository(
     }
 
     suspend fun cancelOrder(code: String, reason: String, actor: OutboundActor) = runRecordedTransaction {
-        WarehouseOutboundRules.requireOperator(actor)
+        WarehouseOutboundRules.requireCancelPermitted(actor)
         require(reason.isNotBlank()) { "Vui lòng nhập lý do hủy lệnh." }
         val order = requireOrder(code)
         if (order.status == "CANCELLED") return@runRecordedTransaction
@@ -486,7 +486,7 @@ class OutboundRepository(
     }
 
     suspend fun receiveReturn(dealerId: String, input: String, condition: String, reason: String, actor: OutboundActor): String = runRecordedTransaction {
-        WarehouseOutboundRules.requireFinanceApprover(actor)
+        WarehouseOutboundRules.requireManager(actor)
         require(reason.isNotBlank()) { "Vui lòng nhập lý do hoàn trả/biên bản kiểm định." }
         require(condition in setOf("HANG_MOI", "PERFECT", "DEFECTIVE")) { "Tình trạng kiểm định không hợp lệ." }
         val serial = requireNotNull(serials.getSerialByNumber(input.trim().uppercase(Locale.ROOT))) { "Không tìm thấy Serial hoàn trả." }

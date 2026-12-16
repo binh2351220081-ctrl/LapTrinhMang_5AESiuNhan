@@ -4,6 +4,12 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.example.chronovaultwms.admin.AdminDao
+import com.example.chronovaultwms.admin.AdminMigrations
+import com.example.chronovaultwms.admin.MasterCatalogItemEntity
+import com.example.chronovaultwms.admin.RolePermissionEntity
+import com.example.chronovaultwms.admin.SystemSettingEntity
+import com.example.chronovaultwms.admin.UserSessionEntity
 import com.example.chronovaultwms.inbound.InboundDao
 import com.example.chronovaultwms.inbound.InboundReceiptEntity
 import com.example.chronovaultwms.inbound.InboundScanEntity
@@ -34,9 +40,13 @@ import com.example.chronovaultwms.inbound.InboundMigrations
         InboundScanEntity::class,
         InboundSupplierPaymentEntity::class,
         InboundSupplierReturnEntity::class,
-        InboundPurchaseOrderEntity::class
+        InboundPurchaseOrderEntity::class,
+        RolePermissionEntity::class,
+        UserSessionEntity::class,
+        SystemSettingEntity::class,
+        MasterCatalogItemEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class ChronoVaultDatabase : RoomDatabase() {
@@ -49,6 +59,7 @@ abstract class ChronoVaultDatabase : RoomDatabase() {
     abstract fun dealerReceiptDao(): DealerReceiptDao
     abstract fun outboundWorkflowDao(): OutboundWorkflowDao
     abstract fun inboundDao(): InboundDao
+    abstract fun adminDao(): AdminDao
 
     companion object {
         @Volatile
@@ -61,7 +72,12 @@ abstract class ChronoVaultDatabase : RoomDatabase() {
                     ChronoVaultDatabase::class.java,
                     "chronovault_wms.db"
                 )
-                .addMigrations(OutboundMigrations.MIGRATION_5_6, InboundMigrations.MIGRATION_6_7, InboundMigrations.MIGRATION_7_8)
+                .addMigrations(
+                    OutboundMigrations.MIGRATION_5_6,
+                    InboundMigrations.MIGRATION_6_7,
+                    InboundMigrations.MIGRATION_7_8,
+                    AdminMigrations.MIGRATION_8_9
+                )
                 .fallbackToDestructiveMigrationFrom(true, 1, 2, 3, 4)
                 .build()
                 INSTANCE = instance

@@ -9,15 +9,19 @@ class WarehouseOutboundRulesTest {
         for (role in listOf("SYSTEM_ADMIN", "STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF", "ACCOUNTANT")) {
             val actor = OutboundActor("Report actor", role)
             assertEquals(role in setOf("OPERATIONS_STAFF", "ACCOUNTANT", "STORE_OWNER"), runCatching { WarehouseOutboundRules.requireDealerEditor(actor) }.isSuccess)
-            assertEquals(role in setOf("OPERATIONS_STAFF", "STORE_OWNER"), runCatching { WarehouseOutboundRules.requireDraftCreator(actor) }.isSuccess)
+            // Chỉ NV Xuất kho chuyên trách lập lệnh nháp & soạn hàng xuất bến (Chủ cửa hàng chỉ duyệt cấp cao)
+            assertEquals(role == "OPERATIONS_STAFF", runCatching { WarehouseOutboundRules.requireDraftCreator(actor) }.isSuccess)
             assertEquals(role in setOf("ACCOUNTANT", "STORE_OWNER"), runCatching { WarehouseOutboundRules.requireFinanceApprover(actor) }.isSuccess)
-            assertEquals(role in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "STORE_OWNER"), runCatching { WarehouseOutboundRules.requireOperator(actor) }.isSuccess)
+            assertEquals(role == "OPERATIONS_STAFF", runCatching { WarehouseOutboundRules.requireOperator(actor) }.isSuccess)
+            assertEquals(role in setOf("WAREHOUSE_MANAGER", "STORE_OWNER"), runCatching { WarehouseOutboundRules.requireManager(actor) }.isSuccess)
         }
     }
     @Test fun operatorAndPhysicalApproverAreSeparated() {
-        val operator = OutboundActor("Thảo", "OPERATIONS_STAFF")
-        WarehouseOutboundRules.requireOperator(operator)
-        assertThrows(IllegalArgumentException::class.java) { WarehouseOutboundRules.requireManager(operator) }
+        val outboundStaff = OutboundActor("Thảo", "OPERATIONS_STAFF", "thao_outbound")
+        val inboundStaff = OutboundActor("Quân", "OPERATIONS_STAFF", "quan_inbound")
+        WarehouseOutboundRules.requireOperator(outboundStaff)
+        assertThrows(IllegalArgumentException::class.java) { WarehouseOutboundRules.requireOperator(inboundStaff) }
+        assertThrows(IllegalArgumentException::class.java) { WarehouseOutboundRules.requireManager(outboundStaff) }
         assertThrows(IllegalArgumentException::class.java) { WarehouseOutboundRules.requireOperator(OutboundActor("Admin", "SYSTEM_ADMIN")) }
         assertThrows(IllegalArgumentException::class.java) { WarehouseOutboundRules.requireOperator(OutboundActor("", "STORE_OWNER")) }
         WarehouseOutboundRules.requireManager(OutboundActor("Tâm", "WAREHOUSE_MANAGER"))

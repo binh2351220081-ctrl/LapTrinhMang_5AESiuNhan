@@ -212,7 +212,10 @@ object ChronoVaultSocketClient {
         token: String,
         actorName: String,
         role: String,
-        initial: Boolean
+        initial: Boolean,
+        username: String = "",
+        sessionId: String = "",
+        deviceInfo: String = ""
     ): SocketServerResponse {
         val cleanToken = normalizeToken(token)
         val header = gson.toJson(
@@ -221,7 +224,10 @@ object ChronoVaultSocketClient {
                 "command" to "KEEPALIVE",
                 "initial" to initial,
                 "actorName" to actorName.trim().ifBlank { "Android Client" },
-                "role" to role.trim()
+                "role" to role.trim(),
+                "username" to username.trim(),
+                "sessionId" to sessionId.trim(),
+                "deviceInfo" to deviceInfo.trim()
             )
         )
         return exchange(endpoint, PKT_PING, header)

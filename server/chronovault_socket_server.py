@@ -181,6 +181,29 @@ def init_schema(database_path: str):
                 received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
             )"""
         )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS revoked_sessions (
+                session_id TEXT PRIMARY KEY,
+                revoked_by TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                revoked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS locked_users (
+                username TEXT PRIMARY KEY,
+                locked_by TEXT NOT NULL,
+                locked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS server_flags (
+                flag_key TEXT PRIMARY KEY,
+                flag_value TEXT NOT NULL,
+                updated_by TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            )"""
+        )
         conn.commit()
 
 
@@ -290,6 +313,7 @@ class ChronoVaultSocketServer:
         self._db_lock = threading.Lock()
         self._clients_lock = threading.Lock()
         self.active_clients: dict[str, str] = {}
+        self._active_sessions: dict[str, dict] = {}
         self._ep_actors: dict[str, str] = {}
         self._ip_counts: dict[str, int] = {}
         self._client_sockets: set[socket.socket] = set()
@@ -551,6 +575,7 @@ class ChronoVaultSocketServer:
         finally:
             with self._clients_lock:
                 self.active_clients.pop(client_ep, None)
+                self._active_sessions.pop(client_ep, None)
                 self._client_sockets.discard(client_sock)
                 cur = self._ip_counts.get(addr[0], 0)
                 if cur <= 1:
@@ -573,6 +598,30 @@ class ChronoVaultSocketServer:
                 self._ep_actors.pop(client_ep, None)
                 self._client_threads.discard(threading.current_thread())
 
+    def _check_session_revocation(self, session_id: str, username: str, role: str) -> str:
+        with self._db_lock, open_database(self.database_path) as conn:
+            if session_id:
+                row = conn.execute(
+                    "SELECT reason FROM revoked_sessions WHERE session_id = ? LIMIT 1",
+                    (session_id,),
+                ).fetchone()
+                if row:
+                    return str(row[0] or "Phiên làm việc đã bị Quản trị hệ thống thu hồi.")
+            if username:
+                row = conn.execute(
+                    "SELECT locked_by FROM locked_users WHERE username = ? LIMIT 1",
+                    (username,),
+                ).fetchone()
+                if row:
+                    return f"Tài khoản @{username} đã bị khóa bởi {row[0]}."
+            if role and role != "SYSTEM_ADMIN":
+                row = conn.execute(
+                    "SELECT flag_value FROM server_flags WHERE flag_key = 'maintenance_mode' LIMIT 1"
+                ).fetchone()
+                if row and str(row[0]).upper() == "ON":
+                    return "Hệ thống đang chuyển sang Chế độ bảo trì. Chỉ Quản trị viên được giữ phiên."
+        return ""
+
     def _dispatch_packet(
         self,
         client_sock: socket.socket,
@@ -584,10 +633,25 @@ class ChronoVaultSocketServer:
         if pkt_type == PKT_PING:
             is_keepalive = str(header.get("command", "")).upper() == "KEEPALIVE"
             actor_label = sanitize_log_text(str(header.get("actorName", "")), 40)
-            if is_keepalive and actor_label:
+            username_label = sanitize_log_text(str(header.get("username", "")), 40).lower()
+            session_id = sanitize_log_text(str(header.get("sessionId", "")), 40)
+            role_label = sanitize_log_text(str(header.get("role", "")), 32).upper()
+            device_info = sanitize_log_text(str(header.get("deviceInfo", "")), 80)
+            if is_keepalive:
                 with self._clients_lock:
-                    self.active_clients[client_ep] = f"{actor_label} · FD #{client_sock.fileno()}"
+                    if actor_label:
+                        self.active_clients[client_ep] = f"{actor_label} · FD #{client_sock.fileno()}"
+                    self._active_sessions[client_ep] = {
+                        "clientEndpoint": client_ep,
+                        "sessionId": session_id,
+                        "username": username_label,
+                        "actorName": actor_label,
+                        "role": role_label,
+                        "deviceInfo": device_info,
+                        "lastSeen": datetime.now().strftime("%H:%M:%S"),
+                    }
             stats = self.query_stats_dict()
+            revoked_reason = self._check_session_revocation(session_id, username_label, role_label) if is_keepalive else ""
             reply = self._base_reply(
                 client_sock,
                 client_ep,
@@ -595,7 +659,19 @@ class ChronoVaultSocketServer:
                 True,
                 f"PONG từ Socket Server {self.primary_display_ip()}:{self.bound_port} (FD #{self.socket_fd})",
             )
-            reply["data"] = stats
+            reply_data = dict(stats)
+            if revoked_reason:
+                reply_data["sessionRevoked"] = True
+                reply_data["revokeReason"] = revoked_reason
+                self._emit(
+                    "WARN",
+                    f"[ADMIN KICK] Thu hồi phiên {session_id or client_ep} (@{username_label or actor_label}): {revoked_reason}",
+                    stats,
+                    client_ep=client_ep,
+                    actor=actor_label,
+                    module="TV1_PRODUCT",
+                )
+            reply["data"] = reply_data
             if is_keepalive:
                 if header.get("initial") is True:
                     who = f" ({actor_label})" if actor_label else ""
@@ -742,6 +818,68 @@ class ChronoVaultSocketServer:
             ]
             processed_text = f"Server đang lưu {len(files_info)} file gần nhất."
             data = {"files": files_info}
+        elif upper == "ADMIN_LIST_SESSIONS":
+            with self._clients_lock:
+                sessions = list(self._active_sessions.values())
+            processed_text = f"Đang có {len(sessions)} phiên trực tuyến trên Socket Server."
+            data = {"sessions": sessions}
+        elif upper.startswith("ADMIN_REVOKE_SESSION "):
+            target_sid = sanitize_log_text(raw_text.split(" ", 1)[1].strip(), 64)
+            if not target_sid:
+                return self._base_reply(client_sock, client_ep, "STRING", False, "Thiếu mã phiên cần thu hồi.")
+            with self._db_lock, open_database(self.database_path) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO revoked_sessions(session_id, revoked_by, reason) VALUES (?, ?, ?)",
+                    (target_sid, actor, f"Quản trị viên {actor} đã thu hồi phiên từ xa."),
+                )
+                conn.commit()
+            processed_text = f"Đã ghi nhận thu hồi phiên {target_sid} trên Server."
+            data = {"revokedSessionId": target_sid}
+        elif upper.startswith("ADMIN_REVOKE_ALL_EXCEPT "):
+            keep_sid = sanitize_log_text(raw_text.split(" ", 1)[1].strip(), 64)
+            with self._clients_lock:
+                other_sids = [
+                    s.get("sessionId", "")
+                    for s in self._active_sessions.values()
+                    if s.get("sessionId") and s.get("sessionId") != keep_sid
+                ]
+            with self._db_lock, open_database(self.database_path) as conn:
+                for sid in other_sids:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO revoked_sessions(session_id, revoked_by, reason) VALUES (?, ?, ?)",
+                        (sid, actor, f"Quản trị viên {actor} đã thu hồi hàng loạt các phiên đang mở."),
+                    )
+                conn.commit()
+            processed_text = f"Đã đánh dấu thu hồi {len(other_sids)} phiên trực tuyến khác."
+            data = {"revokedCount": len(other_sids)}
+        elif upper.startswith("ADMIN_LOCK_USER "):
+            target_user = sanitize_log_text(raw_text.split(" ", 1)[1].strip(), 64).lower()
+            with self._db_lock, open_database(self.database_path) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO locked_users(username, locked_by) VALUES (?, ?)",
+                    (target_user, actor),
+                )
+                conn.commit()
+            processed_text = f"Đã khóa tài khoản @{target_user} trên Socket Server."
+            data = {"lockedUsername": target_user}
+        elif upper.startswith("ADMIN_UNLOCK_USER "):
+            target_user = sanitize_log_text(raw_text.split(" ", 1)[1].strip(), 64).lower()
+            with self._db_lock, open_database(self.database_path) as conn:
+                conn.execute("DELETE FROM locked_users WHERE username = ?", (target_user,))
+                conn.commit()
+            processed_text = f"Đã mở khóa tài khoản @{target_user} trên Socket Server."
+            data = {"unlockedUsername": target_user}
+        elif upper.startswith("ADMIN_MAINTENANCE "):
+            flag = raw_text.split(" ", 1)[1].strip().upper()
+            flag_val = "ON" if flag == "ON" else "OFF"
+            with self._db_lock, open_database(self.database_path) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO server_flags(flag_key, flag_value, updated_by) VALUES ('maintenance_mode', ?, ?)",
+                    (flag_val, actor),
+                )
+                conn.commit()
+            processed_text = f"Đã đặt Chế độ bảo trì trên Server = {flag_val}."
+            data = {"maintenanceMode": flag_val}
         else:
             words = len(raw_text.split())
             digest = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()[:16]

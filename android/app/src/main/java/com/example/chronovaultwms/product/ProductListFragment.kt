@@ -13,8 +13,13 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.chronovaultwms.R
+import com.example.chronovaultwms.admin.AdminRepository
+import com.example.chronovaultwms.admin.AuthResult
+import com.example.chronovaultwms.admin.PermissionGuard
 import com.example.chronovaultwms.core.auth.SessionManager
 import com.example.chronovaultwms.core.network.WarehouseEventSyncManager
+import com.example.chronovaultwms.core.security.DeviceNetworkUtils
+import com.example.chronovaultwms.core.security.PasswordHasher
 import com.example.chronovaultwms.core.database.AuditLogDao
 import com.example.chronovaultwms.core.database.AuditLogEntity
 import com.example.chronovaultwms.core.database.ChronoVaultDatabase
@@ -25,6 +30,7 @@ import com.example.chronovaultwms.core.database.SerialDao
 import com.example.chronovaultwms.core.database.SerialEntity
 import com.example.chronovaultwms.core.database.UserDao
 import com.example.chronovaultwms.core.database.UserEntity
+import com.example.chronovaultwms.databinding.DialogAdminChangePasswordBinding
 import com.example.chronovaultwms.databinding.DialogLoginBinding
 import com.example.chronovaultwms.databinding.DialogProductAddBinding
 import com.example.chronovaultwms.databinding.DialogProductSerialTimelineBinding
@@ -63,6 +69,7 @@ class ProductListFragment : Fragment() {
     private lateinit var userDao: UserDao
     private lateinit var auditLogDao: AuditLogDao
     private lateinit var sessionManager: SessionManager
+    private lateinit var adminRepo: AdminRepository
 
     private lateinit var adapter: ProductAdapter
     private var allProducts: List<ProductEntity> = emptyList()
@@ -86,6 +93,7 @@ class ProductListFragment : Fragment() {
         userDao = database.userDao()
         auditLogDao = database.auditLogDao()
         sessionManager = SessionManager(requireContext())
+        adminRepo = AdminRepository(requireContext(), database)
 
         setupRecyclerView()
         setupSearch()
@@ -127,40 +135,54 @@ class ProductListFragment : Fragment() {
         }
 
         binding.fabAddProduct.setOnClickListener {
-            val role = sessionManager.getRole() ?: "SYSTEM_ADMIN"
-            if (role != "SYSTEM_ADMIN" && role != "STORE_OWNER") {
-                Toast.makeText(
-                    requireContext(),
-                    "⛔ Bạn không có quyền khai báo mẫu đồng hồ mới! (Chỉ dành cho Quản Trị Viên hoặc Chủ Cửa Hàng)",
-                    Toast.LENGTH_LONG
-                ).show()
-                return@setOnClickListener
+            viewLifecycleOwner.lifecycleScope.launch {
+                val role = sessionManager.getRole()
+                val allowed = withContext(Dispatchers.IO) {
+                    PermissionGuard.hasPermission(database, role, PermissionGuard.PRODUCT_MANAGE)
+                }
+                if (!allowed) {
+                    Toast.makeText(
+                        requireContext(),
+                        "⛔ Vai trò hiện tại chưa được cấp quyền khai báo mẫu đồng hồ mới (PRODUCT_MANAGE)!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+                showAddProductDialog()
             }
-            showAddProductDialog()
         }
 
         binding.btnSystemSettings.setOnClickListener {
-            val role = sessionManager.getRole() ?: "SYSTEM_ADMIN"
-            if (role != "SYSTEM_ADMIN" && role != "STORE_OWNER") {
-                Toast.makeText(
-                    requireContext(),
-                    "⛔ Chỉ Quản trị hệ thống hoặc Chủ cửa hàng mới được truy cập Cài đặt & Audit Log!",
-                    Toast.LENGTH_SHORT
-                ).show()
+            val role = sessionManager.getRole().orEmpty()
+            if (role == "SYSTEM_ADMIN") {
+                val main = activity as? com.example.chronovaultwms.MainActivity
+                if (main != null) {
+                    main.navigateToTab(R.id.nav_admin)
+                }
                 return@setOnClickListener
             }
-            showSystemManagementDialog()
+            if (role == "STORE_OWNER") {
+                showSystemManagementDialog()
+                return@setOnClickListener
+            }
+            Toast.makeText(
+                requireContext(),
+                "⛔ Chỉ Quản trị hệ thống mới có quyền truy cập Trung tâm Quản trị!",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         binding.btnNavSocket.setOnClickListener {
             val actor = com.example.chronovaultwms.outbound.OutboundActor(
                 sessionManager.getFullName().orEmpty().ifBlank { "System" },
-                sessionManager.getRole().orEmpty()
+                sessionManager.getRole().orEmpty(),
+                sessionManager.getUsername().orEmpty()
             )
             com.example.chronovaultwms.outbound.OutboundSyncSettings.show(
-                requireContext(),
-                database,
-                actor
+                context = requireContext(),
+                database = database,
+                actor = actor,
+                module = WarehouseEventSyncManager.MODULE_TV1
             ) {}
         }
 
@@ -229,6 +251,7 @@ class ProductListFragment : Fragment() {
                 database.dealerReceiptDao(),
                 database.inboundDao()
             )
+            adminRepo.ensureInitialized()
 
             // Lấy danh sách sản phẩm từ Room
             allProducts = withContext(Dispatchers.IO) {
@@ -253,25 +276,29 @@ class ProductListFragment : Fragment() {
     private fun updateUserHeader() {
         val name = sessionManager.getFullName() ?: "Phan Bá Hải Bình"
         val role = sessionManager.getRole() ?: "SYSTEM_ADMIN"
-        val roleTitle = when (role) {
-            "SYSTEM_ADMIN" -> "Quản Trị Hệ Thống"
-            "STORE_OWNER" -> "Chủ Cửa Hàng"
-            "WAREHOUSE_MANAGER" -> "Thủ Kho"
-            "OPERATIONS_STAFF" -> "NV Kho"
-            "ACCOUNTANT" -> "Kế Toán Kho"
-            else -> role
-        }
+        val roleTitle = com.example.chronovaultwms.core.auth.WorkflowRolePolicy.roleTitle(role, sessionManager.getUsername())
         binding.tvLoggedInUser.text = getString(R.string.code_product_logged_in_user, name, roleTitle)
 
         // Phân quyền RBAC cho chức năng Khai báo Mẫu đồng hồ mới (F1.1) & Quản trị hệ thống:
         // Chỉ Quản trị hệ thống (SYSTEM_ADMIN) hoặc Chủ cửa hàng (STORE_OWNER) mới có quyền tạo mã SKU mới và vào Cài đặt.
         // Nhân viên kho (OPERATIONS_STAFF), Kế toán (ACCOUNTANT) và Thủ kho (WAREHOUSE_MANAGER) sẽ bị ẩn hoàn toàn để bảo vệ Master Data.
         binding.btnBackDashboard.visibility = if (sessionManager.isLoggedIn() && (role == "ACCOUNTANT" || role == "STORE_OWNER")) View.VISIBLE else View.GONE
-        val isAdminOrOwner = sessionManager.isLoggedIn() && (role == "SYSTEM_ADMIN" || role == "STORE_OWNER")
-        binding.fabAddProduct.visibility = if (isAdminOrOwner) View.VISIBLE else View.GONE
-        binding.btnSystemSettings.visibility = if (isAdminOrOwner) View.VISIBLE else View.GONE
+        binding.btnSystemSettings.visibility = if (sessionManager.isLoggedIn() && role == "SYSTEM_ADMIN") View.VISIBLE else View.GONE
         val canSyncSocket = sessionManager.isLoggedIn() && role in setOf("SYSTEM_ADMIN", "STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF")
         binding.btnNavSocket.visibility = if (canSyncSocket) View.VISIBLE else View.GONE
+
+        if (sessionManager.isLoggedIn()) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                val canManageProduct = withContext(Dispatchers.IO) {
+                    PermissionGuard.hasPermission(database, role, PermissionGuard.PRODUCT_MANAGE)
+                }
+                if (_binding != null) {
+                    binding.fabAddProduct.visibility = if (canManageProduct) View.VISIBLE else View.GONE
+                }
+            }
+        } else {
+            binding.fabAddProduct.visibility = View.GONE
+        }
     }
 
     private fun filterProducts(query: String?) {
@@ -305,7 +332,67 @@ class ProductListFragment : Fragment() {
             if (loginDialog === dialog) loginDialog = null
         }
         val loginButtons = listOf(dialogBinding.btnLoginSubmit, dialogBinding.btnQuickBinh,
-            dialogBinding.btnQuickOwner, dialogBinding.btnQuickTam, dialogBinding.btnQuickOps, dialogBinding.btnQuickTu)
+            dialogBinding.btnQuickOwner, dialogBinding.btnQuickTam, dialogBinding.btnQuickInbound,
+            dialogBinding.btnQuickOps, dialogBinding.btnQuickTu)
+
+        fun completeLoginNavigation(user: UserEntity, sessionId: String) {
+            sessionManager.saveSession(
+                token = "jwt_${user.userId}",
+                userId = user.userId,
+                fullName = user.fullName,
+                role = user.role,
+                username = user.username,
+                sessionId = sessionId
+            )
+            updateUserHeader()
+            loginDialog?.dismiss()
+            dialog.dismiss()
+            Toast.makeText(
+                requireContext(),
+                "Xin chào ${user.fullName} (${user.role})!",
+                Toast.LENGTH_LONG
+            ).show()
+            val main = activity as? com.example.chronovaultwms.MainActivity
+            if (main != null) {
+                main.onUserAuthenticated(user.role, user.username)
+            } else if (user.role == "ACCOUNTANT" || user.role == "STORE_OWNER") {
+                val manager = parentFragmentManager
+                manager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+                manager.beginTransaction()
+                    .replace(R.id.fragmentContainer, DashboardOverviewFragment())
+                    .commit()
+            }
+        }
+
+        fun showMandatoryPasswordChangeDialog(user: UserEntity, sessionId: String) {
+            val form = DialogAdminChangePasswordBinding.inflate(layoutInflater)
+            form.tvChangePwTitle.text = "Yêu cầu đổi mật khẩu bắt buộc"
+            form.tvChangePwSubtitle.text = "Tài khoản @${user.username} cần đặt mật khẩu mới trước khi vào hệ thống."
+            val pwDialog = MaterialAlertDialogBuilder(requireContext())
+                .setView(form.root)
+                .setCancelable(false)
+                .setPositiveButton("Xác nhận đổi mật khẩu", null)
+                .create()
+            pwDialog.setOnShowListener {
+                pwDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val p1 = form.etNewPassword.text.toString()
+                    val p2 = form.etConfirmNewPassword.text.toString()
+                    if (p1 != p2) {
+                        Toast.makeText(requireContext(), "Mật khẩu nhập lại không khớp.", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val res = adminRepo.changeOwnPassword(user.userId, p1, user.fullName, user.role)
+                        Toast.makeText(requireContext(), res.message, Toast.LENGTH_LONG).show()
+                        if (res.success) {
+                            pwDialog.dismiss()
+                            completeLoginNavigation(user.copy(mustChangePassword = false), sessionId)
+                        }
+                    }
+                }
+            }
+            pwDialog.show()
+        }
 
         fun performLogin(usernameInput: String, passwordInput: String) {
             if (loginInProgress) return
@@ -313,69 +400,17 @@ class ProductListFragment : Fragment() {
             loginButtons.forEach { it.isEnabled = false }
             viewLifecycleOwner.lifecycleScope.launch {
                 try {
-                    val user = withContext(Dispatchers.IO) {
-                        userDao.login(usernameInput, passwordInput)
-                    }
-
-                    if (user != null) {
-                        // Ghi vết vào Audit Log
-                        val currentTime = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(Date())
-                        val log = AuditLogEntity(
-                            timestamp = currentTime,
-                            actorName = user.fullName,
-                            role = user.role,
-                            action = "ĐĂNG_NHẬP",
-                            details = "Đăng nhập thành công với chức danh ${user.department}.",
-                            ipAddress = "192.168.1.100 - Mobile Terminal"
-                        )
-                        withContext(Dispatchers.IO) {
-                            auditLogDao.insertLog(log)
+                    when (val authResult = adminRepo.authenticate(usernameInput, passwordInput)) {
+                        is AuthResult.Success -> {
+                            if (authResult.mustChangePassword) {
+                                showMandatoryPasswordChangeDialog(authResult.user, authResult.sessionId)
+                            } else {
+                                completeLoginNavigation(authResult.user, authResult.sessionId)
+                            }
                         }
-                        WarehouseEventSyncManager.recordAndSync(
-                            context = requireContext(),
-                            module = WarehouseEventSyncManager.MODULE_TV1,
-                            eventType = "TV1_USER_LOGIN",
-                            aggregateId = user.username,
-                            actorName = user.fullName,
-                            summary = "Đăng nhập hệ thống (${user.role})",
-                            extras = mapOf("role" to user.role, "userId" to user.userId)
-                        )
-
-                        sessionManager.saveSession("jwt_${user.userId}", user.userId, user.fullName, user.role, user.username)
-                        updateUserHeader()
-                        // Close the owned window before replacing its fragment.
-                        loginDialog?.dismiss()
-                        dialog.dismiss()
-                        Toast.makeText(
-                            requireContext(),
-                            "Xin chào ${user.fullName} (${user.role})!",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        val main = activity as? com.example.chronovaultwms.MainActivity
-                        if (main != null) {
-                            main.onUserAuthenticated(user.role, user.username)
-                        } else if (user.role == "ACCOUNTANT" || user.role == "STORE_OWNER") {
-                            val manager = parentFragmentManager
-                            manager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
-                            manager.beginTransaction()
-                                .replace(R.id.fragmentContainer, DashboardOverviewFragment())
-                                .commit()
+                        is AuthResult.Failure -> {
+                            Toast.makeText(requireContext(), authResult.message, Toast.LENGTH_LONG).show()
                         }
-                    } else {
-                        WarehouseEventSyncManager.recordClientError(
-                            context = requireContext(),
-                            module = WarehouseEventSyncManager.MODULE_TV1,
-                            eventType = "TV1_LOGIN_FAILED",
-                            aggregateId = usernameInput.ifBlank { "unknown" },
-                            actorName = usernameInput.ifBlank { "Khách chưa đăng nhập" },
-                            errorMessage = "Đăng nhập thất bại: Sai tên đăng nhập hoặc mật khẩu ($usernameInput)",
-                            severity = "ERROR"
-                        )
-                        Toast.makeText(
-                            requireContext(),
-                            "Sai tên đăng nhập hoặc mật khẩu!",
-                            Toast.LENGTH_SHORT
-                        ).show()
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
@@ -406,7 +441,7 @@ class ProductListFragment : Fragment() {
             }
         }
 
-        // 5 Nút Đăng Nhập Nhanh 1-Chạm cho 5 Tác Nhân Chuẩn Hóa
+        // Các nút Đăng Nhập Nhanh 1-Chạm cho 5 Tác Nhân (tách rõ NV Nhập kho & NV Xuất kho)
         dialogBinding.btnQuickBinh.setOnClickListener {
             performLogin("binh_admin", "admin123")
         }
@@ -416,8 +451,11 @@ class ProductListFragment : Fragment() {
         dialogBinding.btnQuickTam.setOnClickListener {
             performLogin("tam_manager", "123")
         }
+        dialogBinding.btnQuickInbound.setOnClickListener {
+            performLogin("quan_inbound", "123")
+        }
         dialogBinding.btnQuickOps.setOnClickListener {
-            performLogin("quan_thao_ops", "123")
+            performLogin("thao_outbound", "123")
         }
         dialogBinding.btnQuickTu.setOnClickListener {
             performLogin("tu_accountant", "123")
@@ -534,13 +572,13 @@ class ProductListFragment : Fragment() {
      * F1.9: Hộp thoại Chỉnh Sửa Hồ Sơ, Đổi Gmail, Họ Tên, Mật Khẩu trực tiếp trong app
      */
     private fun showEditUserDialog(user: UserEntity, onUpdated: (() -> Unit)? = null) {
-        val currentRole = sessionManager.getRole() ?: "SYSTEM_ADMIN"
-        val currentUserId = sessionManager.getUserId() ?: "USR-001"
-        val isAdmin = (currentRole == "SYSTEM_ADMIN" || currentRole == "STORE_OWNER")
+        val currentRole = sessionManager.getRole().orEmpty()
+        val currentUserId = sessionManager.getUserId().orEmpty()
+        val isAdmin = (currentRole == "SYSTEM_ADMIN")
         if (!isAdmin && currentUserId != user.userId) {
             Toast.makeText(
                 requireContext(),
-                "⛔ Bạn không có quyền quản trị để sửa tài khoản của người khác!",
+                "⛔ Chỉ Quản trị hệ thống mới có quyền sửa tài khoản của người khác!",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -575,14 +613,23 @@ class ProductListFragment : Fragment() {
                 return@setOnClickListener
             }
 
-            val updatedUser = user.copy(
-                fullName = newFullName,
-                email = newEmail,
-                department = newDept.ifEmpty { user.department },
-                password = if (newPass.isNotEmpty()) newPass else user.password
-            )
-
             viewLifecycleOwner.lifecycleScope.launch {
+                if (newPass.isNotEmpty()) {
+                    val minLen = adminRepo.getSettingInt(AdminRepository.SETTING_MIN_PASSWORD_LEN, 6)
+                    val reqDigit = adminRepo.getSettingBool(AdminRepository.SETTING_REQUIRE_DIGIT, true)
+                    val policyErr = PasswordHasher.validatePolicy(newPass, minLen, reqDigit)
+                    if (policyErr != null) {
+                        Toast.makeText(requireContext(), policyErr, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                }
+                val updatedUser = user.copy(
+                    fullName = newFullName,
+                    email = newEmail,
+                    department = newDept.ifEmpty { user.department },
+                    password = if (newPass.isNotEmpty()) PasswordHasher.hash(newPass) else user.password
+                )
+
                 withContext(Dispatchers.IO) {
                     userDao.updateUser(updatedUser)
 
@@ -594,7 +641,9 @@ class ProductListFragment : Fragment() {
                         role = sessionManager.getRole() ?: user.role,
                         action = "CẬP_NHẬT_HỒ_SƠ",
                         details = "Cập nhật Gmail thành '$newEmail', Họ tên: '$newFullName' cho tài khoản @${user.username}.",
-                        ipAddress = "192.168.1.100 - Mobile Terminal"
+                        ipAddress = DeviceNetworkUtils.getTerminalSignature(),
+                        beforeValue = "name=${user.fullName}, email=${user.email}",
+                        afterValue = "name=$newFullName, email=$newEmail"
                     )
                     auditLogDao.insertLog(log)
                 }
@@ -611,16 +660,18 @@ class ProductListFragment : Fragment() {
                 // Nếu đang chỉnh sửa tài khoản hiện tại, cập nhật lại Session & Header
                 if (sessionManager.getUserId() == user.userId) {
                     sessionManager.saveSession(
-                        sessionManager.getToken() ?: "jwt_${user.userId}",
-                        user.userId,
-                        newFullName,
-                        user.role
+                        token = sessionManager.getToken() ?: "jwt_${user.userId}",
+                        userId = user.userId,
+                        fullName = newFullName,
+                        role = user.role,
+                        username = user.username,
+                        sessionId = sessionManager.getSessionId().orEmpty()
                     )
                     updateUserHeader()
                 }
 
                 editDialog.dismiss()
-                Toast.makeText(requireContext(), "✅ Đã đổi Gmail thành công: $newEmail", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), "✅ Đã cập nhật hồ sơ thành công: $newEmail", Toast.LENGTH_LONG).show()
                 onUpdated?.invoke()
             }
         }
@@ -661,30 +712,33 @@ class ProductListFragment : Fragment() {
             .setView(dialogBinding.root)
             .create()
 
-        val brands = arrayOf(
+        val defaultBrands = listOf(
             "Rolex", "Omega", "Patek Philippe", "Audemars Piguet",
             "Cartier", "Grand Seiko", "Tudor", "IWC Schaffhausen", "Hublot", "Breitling"
         )
-        val brandAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, brands)
-        dialogBinding.actvBrand.setAdapter(brandAdapter)
-        dialogBinding.actvBrand.setText(brands[0], false)
+        val defaultCategories = listOf("Diver", "Chronograph", "Dress", "Luxury Sports", "Complications", "Pilot", "GMT")
 
-        val categories = arrayOf("Diver", "Chronograph", "Dress", "Luxury Sports", "Complications", "Pilot", "GMT")
-        val categoryAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, categories)
-        dialogBinding.actvCategory.setAdapter(categoryAdapter)
-        dialogBinding.actvCategory.setText(categories[0], false)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val (brands, categories) = withContext(Dispatchers.IO) {
+                val b = database.adminDao().getActiveCatalogItemsByType(AdminRepository.CATALOG_BRAND).map { it.name }
+                val c = database.adminDao().getActiveCatalogItemsByType(AdminRepository.CATALOG_CATEGORY).map { it.name }
+                (b.ifEmpty { defaultBrands }) to (c.ifEmpty { defaultCategories })
+            }
+            val brandAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, brands)
+            dialogBinding.actvBrand.setAdapter(brandAdapter)
+            dialogBinding.actvBrand.setText(brands[0], false)
+
+            val categoryAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, categories)
+            dialogBinding.actvCategory.setAdapter(categoryAdapter)
+            dialogBinding.actvCategory.setText(categories[0], false)
+        }
 
         dialogBinding.btnCancel.setOnClickListener {
             dialog.dismiss()
         }
 
         dialogBinding.btnSaveProduct.setOnClickListener {
-            val currentRole = sessionManager.getRole() ?: "SYSTEM_ADMIN"
-            if (currentRole != "SYSTEM_ADMIN" && currentRole != "STORE_OWNER") {
-                Toast.makeText(requireContext(), "⛔ Bạn không có quyền khai báo mẫu đồng hồ mới!", Toast.LENGTH_SHORT).show()
-                dialog.dismiss()
-                return@setOnClickListener
-            }
+            val currentRole = sessionManager.getRole().orEmpty()
             val sku = dialogBinding.etSku.text.toString().trim()
             val name = dialogBinding.etName.text.toString().trim()
             val brand = dialogBinding.actvBrand.text.toString().trim()
@@ -758,12 +812,23 @@ class ProductListFragment : Fragment() {
                 role = actorRole,
                 action = "THÊM_ĐỒNG_HỒ",
                 details = "Thêm mới mẫu $name (SKU: $sku) với số lượng $stock chiếc vào kho.",
-                ipAddress = "192.168.1.100 - Mobile Terminal"
+                ipAddress = DeviceNetworkUtils.getTerminalSignature(),
+                module = "TV1_PRODUCT"
             )
 
             viewLifecycleOwner.lifecycleScope.launch {
+                val allowed = withContext(Dispatchers.IO) {
+                    PermissionGuard.hasPermission(database, currentRole, PermissionGuard.PRODUCT_MANAGE)
+                }
+                if (!allowed) {
+                    Toast.makeText(requireContext(), "⛔ Bạn không có quyền khai báo mẫu đồng hồ mới!", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                    return@launch
+                }
+                val defaultMoq = adminRepo.getSettingInt(AdminRepository.SETTING_DEFAULT_MOQ, 2)
+                val productWithMoq = newProduct.copy(minDispatchQuantity = defaultMoq)
                 withContext(Dispatchers.IO) {
-                    productDao.insertProduct(newProduct)
+                    productDao.insertProduct(productWithMoq)
                     if (newSerials.isNotEmpty()) {
                         serialDao.insertAll(newSerials)
                     }

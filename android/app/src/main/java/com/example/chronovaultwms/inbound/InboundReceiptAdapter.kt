@@ -26,24 +26,37 @@ class InboundReceiptAdapter(
         val count = scanCounts[item.receiptCode] ?: 0
         with(holder.binding) {
             tvInboundReceiptCode.text = root.context.getString(R.string.code_inbound_receipt_code, item.receiptCode, item.invoiceNumber)
-            tvInboundReceiptStatus.text = if (item.status == "APPROVED") "ĐÃ DUYỆT" else "NHÁP"
-            tvInboundReceiptStatus.setTextColor(if (item.status == "APPROVED") 0xff137a55.toInt() else 0xffa56800.toInt())
+            val scannedAll = count >= item.expectedPieces
+            tvInboundReceiptStatus.text = when {
+                item.status == "APPROVED" -> "ĐÃ DUYỆT NHẬP"
+                scannedAll -> "CHỜ THỦ KHO DUYỆT"
+                else -> "NHÁP · ĐANG QUÉT"
+            }
+            tvInboundReceiptStatus.setTextColor(
+                when {
+                    item.status == "APPROVED" -> 0xff137a55.toInt()
+                    scannedAll -> 0xff1d4ed8.toInt()
+                    else -> 0xffa56800.toInt()
+                }
+            )
             tvInboundReceiptDetails.text = listOf(
                 item.supplierName,
                 "Lập bởi: ${item.createdBy.ifBlank { "—" }}",
                 "PO: ${item.purchaseOrderNumber.ifBlank { "—" }} · SKU ${item.productCode} · ${item.expectedPieces} chiếc (${item.boxes} thùng × ${item.conversionRate} + ${item.loosePieces} lẻ)",
-                "Vị trí: ${item.warehouseLocation}"
+                "Vị trí dự kiến: ${item.warehouseLocation}"
             ).joinToString("\n")
             tvInboundReceiptScans.text = root.context.getString(R.string.code_inbound_scanned_serials, count, item.expectedPieces)
-            btnInboundScan.visibility = if (item.status == "DRAFT" && canOperate) View.VISIBLE else View.GONE
-            btnInboundScan.isEnabled = canOperate
+            btnInboundScan.visibility = if (item.status == "DRAFT" && canOperate && !scannedAll) View.VISIBLE else View.GONE
+            btnInboundScan.isEnabled = canOperate && !scannedAll
             btnInboundApprove.visibility = if (item.status == "DRAFT") View.VISIBLE else View.GONE
             val sameMaker = item.createdBy.isNotBlank() && item.createdBy.equals(approverName, ignoreCase = true)
-            btnInboundApprove.isEnabled = canApprove && !sameMaker
+            btnInboundApprove.isEnabled = canApprove && !sameMaker && scannedAll
             btnInboundApprove.text = when {
-                !canApprove -> "Chờ Thủ kho"
-                sameMaker -> "Người lập không duyệt"
-                else -> "Duyệt nhập"
+                !scannedAll && canApprove -> "Chờ quét đủ ($count/${item.expectedPieces})"
+                !scannedAll -> "Thiếu ${item.expectedPieces - count} Serial"
+                !canApprove -> "Đủ Serial · Chờ Thủ kho"
+                sameMaker -> "Người lập không tự duyệt"
+                else -> "Ký duyệt nhập kho"
             }
             btnInboundDelete.visibility = if (item.status == "DRAFT" && canOperate) View.VISIBLE else View.GONE
             btnInboundDelete.isEnabled = canOperate

@@ -43,7 +43,7 @@ class StockAuditActivity : AppCompatActivity() {
         sessionManager = SessionManager(this)
         val actorName = sessionManager.getFullName() ?: "Võ Công Tâm"
         val role = sessionManager.getRole().orEmpty()
-        if (role !in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")) {
+        if (!com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canManageWarehouseInventory(role)) {
             WarehouseEventSyncManager.recordClientError(
                 context = this,
                 module = WarehouseEventSyncManager.MODULE_TV4,
@@ -52,7 +52,7 @@ class StockAuditActivity : AppCompatActivity() {
                 actorName = actorName,
                 errorMessage = "Từ chối truy cập Kiểm kê kho mù (vai trò $role không có quyền)"
             )
-            Toast.makeText(this, "Chỉ Thủ kho, Chủ kho hoặc Quản trị mới có quyền chủ trì kiểm kê.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Chỉ Thủ kho (@tam_manager) hoặc Chủ cửa hàng mới có quyền chủ trì kiểm kê.", Toast.LENGTH_LONG).show()
             finish()
             return
         }

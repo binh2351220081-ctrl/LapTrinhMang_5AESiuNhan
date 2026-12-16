@@ -34,7 +34,7 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
         val recyclerView = view.findViewById<RecyclerView>(R.id.recyclerViewInventory)
         val tvEmpty = view.findViewById<TextView>(R.id.tvInventoryEmpty)
 
-        val canManageQuality = SessionManager(requireContext()).getRole() in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")
+        val canManageQuality = com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canManageWarehouseInventory(SessionManager(requireContext()).getRole())
         adapter = InventorySerialAdapter(canManageQuality) { serial ->
             if (canManageQuality) {
                 showChangeQualityDialog(serial)
@@ -82,8 +82,8 @@ class InventoryStatusFragment : Fragment(R.layout.fragment_inventory_status) {
 
     private fun showChangeQualityDialog(serial: SerialEntity) {
         val role = SessionManager(requireContext()).getRole().orEmpty()
-        if (role !in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")) {
-            Toast.makeText(requireContext(), "Chỉ Thủ kho hoặc Quản lý mới có quyền đổi trạng thái QC / cách ly hàng lỗi.", Toast.LENGTH_SHORT).show()
+        if (!com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canManageWarehouseInventory(role)) {
+            Toast.makeText(requireContext(), "Chỉ Thủ kho (@tam_manager) hoặc Chủ cửa hàng mới có quyền đổi trạng thái QC / cách ly hàng lỗi.", Toast.LENGTH_SHORT).show()
             return
         }
         val dialogView = layoutInflater.inflate(R.layout.dialog_inventory_change_quality, view as? ViewGroup, false)

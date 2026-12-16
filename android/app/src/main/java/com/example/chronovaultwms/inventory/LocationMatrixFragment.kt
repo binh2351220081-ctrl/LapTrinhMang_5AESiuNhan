@@ -84,17 +84,46 @@ class LocationMatrixFragment : Fragment(R.layout.fragment_inventory_location_mat
             return
         }
 
+        val session = SessionManager(requireContext())
+        val canRelocate = com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canManageWarehouseInventory(session.getRole())
         val labels = serials.map { "${it.serialNumber} (${it.productCode}) - ${it.status}" }.toTypedArray()
+        val title = if (canRelocate) {
+            "Ngăn kệ $bin (${serials.size} chiếc) — Chạm để điều chuyển"
+        } else {
+            "Ngăn kệ $bin (${serials.size} chiếc) — Chỉ xem"
+        }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Ngăn kệ $bin (${serials.size} chiếc) — Chạm để điều chuyển")
+            .setTitle(title)
             .setItems(labels) { _, idx ->
-                showRelocateDialog(serials[idx])
+                if (canRelocate) {
+                    showRelocateDialog(serials[idx])
+                } else {
+                    com.example.chronovaultwms.core.network.WarehouseEventSyncManager.recordClientError(
+                        context = requireContext(),
+                        module = com.example.chronovaultwms.core.network.WarehouseEventSyncManager.MODULE_TV4,
+                        eventType = "TV4_RELOCATE_DENIED",
+                        aggregateId = serials[idx].serialNumber,
+                        actorName = session.getFullName().orEmpty().ifBlank { session.getUsername().orEmpty() },
+                        errorMessage = "Từ chối điều chuyển kệ Bin cho ${serials[idx].serialNumber} (vai trò ${session.getRole()} chỉ có quyền xem)",
+                        severity = "ERROR"
+                    )
+                    Toast.makeText(
+                        requireContext(),
+                        "Chế độ chỉ xem: Chỉ Thủ kho (@tam_manager) hoặc Chủ cửa hàng được phép điều chuyển vị trí kệ Bin.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
             .setNegativeButton("Đóng", null)
             .show()
     }
 
     private fun showRelocateDialog(serial: SerialEntity) {
+        val session = SessionManager(requireContext())
+        if (!com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canManageWarehouseInventory(session.getRole())) {
+            Toast.makeText(requireContext(), "Chỉ Thủ kho hoặc Chủ cửa hàng mới được phép điều chuyển kệ Bin.", Toast.LENGTH_LONG).show()
+            return
+        }
         val input = EditText(requireContext()).apply {
             hint = "Nhập vị trí kệ mới (VD: Kệ K2-A01 hoặc Két VIP-01)"
             setText(serial.currentLocation)
@@ -105,7 +134,6 @@ class LocationMatrixFragment : Fragment(R.layout.fragment_inventory_location_mat
             .setPositiveButton("Lưu vị trí mới") { _, _ ->
                 val newLoc = input.text.toString().trim()
                 if (newLoc.isNotEmpty()) {
-                    val session = SessionManager(requireContext())
                     viewModel.relocateSerialBin(
                         serialNumber = serial.serialNumber,
                         newBin = newLoc,

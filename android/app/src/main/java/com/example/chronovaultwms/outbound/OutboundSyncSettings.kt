@@ -36,14 +36,35 @@ import java.util.logging.Logger
 object OutboundSyncSettings {
     private val logger = Logger.getLogger("OutboundSyncSettings")
 
-    fun show(context: Context, database: ChronoVaultDatabase, actor: OutboundActor, onChanged: () -> Unit): AlertDialog {
-        if (actor.role !in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")) {
+    private fun defaultModuleFor(actor: OutboundActor): String = when (actor.role) {
+        "SYSTEM_ADMIN" -> WarehouseEventSyncManager.MODULE_TV1
+        "WAREHOUSE_MANAGER" -> WarehouseEventSyncManager.MODULE_TV4
+        "ACCOUNTANT", "STORE_OWNER" -> WarehouseEventSyncManager.MODULE_TV5
+        "OPERATIONS_STAFF" -> if (com.example.chronovaultwms.core.auth.WorkflowRolePolicy.isInboundSpecialist(actor.role, actor.username) &&
+            !com.example.chronovaultwms.core.auth.WorkflowRolePolicy.isOutboundSpecialist(actor.role, actor.username)
+        ) {
+            WarehouseEventSyncManager.MODULE_TV2
+        } else {
+            WarehouseEventSyncManager.MODULE_TV3
+        }
+        else -> WarehouseEventSyncManager.MODULE_TV3
+    }
+
+    fun show(
+        context: Context,
+        database: ChronoVaultDatabase,
+        actor: OutboundActor,
+        module: String = defaultModuleFor(actor),
+        onChanged: () -> Unit
+    ): AlertDialog {
+        if (actor.role !in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN", "ACCOUNTANT")) {
             return MaterialAlertDialogBuilder(context)
                 .setTitle("Từ chối truy cập")
-                .setMessage("Chỉ nhân sự bộ phận kho hoặc Quản trị hệ thống mới được phép cấu hình và đồng bộ TCP Socket.")
+                .setMessage("Vui lòng đăng nhập tài khoản hợp lệ để cấu hình và đồng bộ TCP Socket.")
                 .setNegativeButton("Đóng", null)
                 .show()
         }
+        val activeModule = module.ifBlank { defaultModuleFor(actor) }
         val existingConfig = WarehouseEventSyncManager.loadConfig(context)
         val density = context.resources.displayMetrics.density
         val padding = (18 * density).toInt()
@@ -53,7 +74,7 @@ object OutboundSyncSettings {
             setPadding(padding, padding / 2, padding, padding / 2)
         }
         val status = TextView(context).apply {
-            text = context.getString(R.string.code_sync_intro)
+            text = "${context.getString(R.string.code_sync_intro)}\nPhân hệ đang gửi: $activeModule (${actor.name})"
         }
         val hostInput = EditText(context).apply {
             hint = "Địa chỉ IP Server (VD: 10.0.2.2 hoặc 192.168.1.x)"
@@ -77,8 +98,15 @@ object OutboundSyncSettings {
         }
 
         val btnPing = Button(context).apply { text = context.getString(R.string.code_sync_btn_ping) }
-        val btnSendString = Button(context).apply { text = context.getString(R.string.code_sync_btn_string) }
-        val btnSendFile = Button(context).apply { text = context.getString(R.string.code_sync_btn_file) }
+        val btnSendString = Button(context).apply { text = "Gửi gói tin chuỗi [$activeModule]" }
+        val fileButtonLabel = when (activeModule) {
+            WarehouseEventSyncManager.MODULE_TV1 -> "Gửi file CSV Kiểm toán & Master Data [TV1]"
+            WarehouseEventSyncManager.MODULE_TV2 -> "Gửi file CSV Phiếu nhập kho [TV2]"
+            WarehouseEventSyncManager.MODULE_TV4 -> "Gửi file CSV Tồn kho & Vị trí kệ [TV4]"
+            WarehouseEventSyncManager.MODULE_TV5 -> "Gửi file CSV Tổng hợp KPI & Công nợ [TV5]"
+            else -> "Gửi file CSV Lệnh xuất kho [TV3]"
+        }
+        val btnSendFile = Button(context).apply { text = fileButtonLabel }
 
         container.addView(status)
         container.addView(hostInput)
@@ -193,7 +221,7 @@ object OutboundSyncSettings {
                                 token = token,
                                 text = textPayload,
                                 actorName = actor.name,
-                                module = WarehouseEventSyncManager.MODULE_TV3
+                                module = activeModule
                             )
                         }
                         status.text = buildString {
@@ -221,29 +249,7 @@ object OutboundSyncSettings {
                         val (host, port) = readEndpoint()
                         val token = ChronoVaultSocketClient.normalizeToken(tokenInput.text.toString())
                         val (fileName, fileBytes) = withContext(Dispatchers.IO) {
-                            val orders = database.outboundOrderDao().getAllOrders()
-                            val csv = buildString {
-                                append('\uFEFF')
-                                appendLine("OrderCode,DealerId,ProductCode,Quantity,TotalAmount,Status,CreatedAt")
-                                orders.forEach { o ->
-                                    val amt = o.totalAmount.takeIf { it.isFinite() }?.let {
-                                        BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
-                                    } ?: "0"
-                                    appendLine(
-                                        listOf(
-                                            csvCell(o.orderCode),
-                                            csvCell(o.dealerId),
-                                            csvCell(o.productCode),
-                                            csvCell(o.convertedQuantity.toString()),
-                                            csvCell(amt),
-                                            csvCell(o.status),
-                                            csvCell(o.createdDate)
-                                        ).joinToString(",")
-                                    )
-                                }
-                                appendLine("# ExportedAt,${Instant.now()}")
-                            }
-                            "outbound_orders_snapshot.csv" to csv.toByteArray(Charsets.UTF_8)
+                            buildModuleSnapshotCsv(database, activeModule)
                         }
                         val res = withContext(Dispatchers.IO) {
                             ChronoVaultSocketClient.sendFilePacket(
@@ -253,7 +259,7 @@ object OutboundSyncSettings {
                                 fileName = fileName,
                                 fileBytes = fileBytes,
                                 actorName = actor.name,
-                                module = WarehouseEventSyncManager.MODULE_TV3
+                                module = activeModule
                             )
                         }
                         status.text = buildString {
@@ -312,7 +318,8 @@ object OutboundSyncSettings {
                     }
                     if (!hasUserAction) {
                         val extra = if (quarantined > 0) " ($quarantined sự kiện tạm cách ly lỗi)" else ""
-                        status.text = context.getString(R.string.code_sync_pending_prompt, count, extra)
+                        status.text = "Phân hệ đang gửi: $activeModule (${actor.name})\n" +
+                            context.getString(R.string.code_sync_pending_prompt, count, extra)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -326,6 +333,140 @@ object OutboundSyncSettings {
         }
         dialog.show()
         return dialog
+    }
+
+    private suspend fun buildModuleSnapshotCsv(
+        database: ChronoVaultDatabase,
+        activeModule: String
+    ): Pair<String, ByteArray> {
+        return when (activeModule) {
+            WarehouseEventSyncManager.MODULE_TV1 -> {
+                val logs = database.auditLogDao().getRecentLogs(200)
+                val users = database.userDao().getAllUsers()
+                val products = database.productDao().getAllProducts()
+                val csv = buildString {
+                    append('\uFEFF')
+                    appendLine("# TV1_SYSTEM_ADMIN_AUDIT_AND_MASTER_SNAPSHOT")
+                    appendLine("# Users=${users.size}, Products=${products.size}, AuditLogs=${logs.size}, ExportedAt=${Instant.now()}")
+                    appendLine("LogId,Timestamp,Severity,Module,Actor,Role,Action,Details,Terminal")
+                    logs.forEach { l ->
+                        appendLine(
+                            listOf(
+                                csvCell(l.logId.toString()),
+                                csvCell(l.timestamp),
+                                csvCell(l.severity),
+                                csvCell(l.module),
+                                csvCell(l.actorName),
+                                csvCell(l.role),
+                                csvCell(l.action),
+                                csvCell(l.details),
+                                csvCell(l.ipAddress)
+                            ).joinToString(",")
+                        )
+                    }
+                }
+                "tv1_admin_audit_snapshot.csv" to csv.toByteArray(Charsets.UTF_8)
+            }
+
+            WarehouseEventSyncManager.MODULE_TV2 -> {
+                val receipts = database.inboundDao().getReceipts()
+                val csv = buildString {
+                    append('\uFEFF')
+                    appendLine("ReceiptCode,PurchaseOrder,Supplier,ProductCode,ExpectedPieces,Status,Location,CreatedBy,CreatedAt")
+                    receipts.forEach { r ->
+                        appendLine(
+                            listOf(
+                                csvCell(r.receiptCode),
+                                csvCell(r.purchaseOrderNumber),
+                                csvCell(r.supplierName),
+                                csvCell(r.productCode),
+                                csvCell(r.expectedPieces.toString()),
+                                csvCell(r.status),
+                                csvCell(r.warehouseLocation),
+                                csvCell(r.createdBy),
+                                csvCell(r.createdAt)
+                            ).joinToString(",")
+                        )
+                    }
+                    appendLine("# ExportedAt,${Instant.now()}")
+                }
+                "tv2_inbound_receipts_snapshot.csv" to csv.toByteArray(Charsets.UTF_8)
+            }
+
+            WarehouseEventSyncManager.MODULE_TV4 -> {
+                val serials = database.serialDao().getAllSerials()
+                val csv = buildString {
+                    append('\uFEFF')
+                    appendLine("SerialNumber,ProductCode,Status,Location,UnitCost,Supplier,ImportDate")
+                    serials.forEach { s ->
+                        val cost = s.unitCost.takeIf { it.isFinite() }?.let {
+                            BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
+                        } ?: "0"
+                        appendLine(
+                            listOf(
+                                csvCell(s.serialNumber),
+                                csvCell(s.productCode),
+                                csvCell(s.status),
+                                csvCell(s.currentLocation),
+                                csvCell(cost),
+                                csvCell(s.supplierName),
+                                csvCell(s.importDate)
+                            ).joinToString(",")
+                        )
+                    }
+                    appendLine("# ExportedAt,${Instant.now()}")
+                }
+                "tv4_inventory_serials_snapshot.csv" to csv.toByteArray(Charsets.UTF_8)
+            }
+
+            WarehouseEventSyncManager.MODULE_TV5 -> {
+                val dealers = database.dealerDao().getAllDealers()
+                val csv = buildString {
+                    append('\uFEFF')
+                    appendLine("DealerId,Name,Tier,CreditLimit,CurrentDebt,Status")
+                    dealers.forEach { d ->
+                        appendLine(
+                            listOf(
+                                csvCell(d.dealerId),
+                                csvCell(d.name),
+                                csvCell(d.tier),
+                                csvCell(BigDecimal.valueOf(d.creditLimit).stripTrailingZeros().toPlainString()),
+                                csvCell(BigDecimal.valueOf(d.currentDebt).stripTrailingZeros().toPlainString()),
+                                csvCell(d.status)
+                            ).joinToString(",")
+                        )
+                    }
+                    appendLine("# ExportedAt,${Instant.now()}")
+                }
+                "tv5_finance_dealers_snapshot.csv" to csv.toByteArray(Charsets.UTF_8)
+            }
+
+            else -> {
+                val orders = database.outboundOrderDao().getAllOrders()
+                val csv = buildString {
+                    append('\uFEFF')
+                    appendLine("OrderCode,DealerId,ProductCode,Quantity,TotalAmount,Status,CreatedAt")
+                    orders.forEach { o ->
+                        val amt = o.totalAmount.takeIf { it.isFinite() }?.let {
+                            BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
+                        } ?: "0"
+                        appendLine(
+                            listOf(
+                                csvCell(o.orderCode),
+                                csvCell(o.dealerId),
+                                csvCell(o.productCode),
+                                csvCell(o.convertedQuantity.toString()),
+                                csvCell(amt),
+                                csvCell(o.status),
+                                csvCell(o.createdDate)
+                            ).joinToString(",")
+                        )
+                    }
+                    appendLine("# ExportedAt,${Instant.now()}")
+                }
+                "outbound_orders_snapshot.csv" to csv.toByteArray(Charsets.UTF_8)
+            }
+        }
     }
 
     private fun csvCell(raw: String): String {

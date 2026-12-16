@@ -93,7 +93,14 @@ class OutboundOrderFragment : Fragment() {
         }
         binding.btnSyncOutbound.setOnClickListener {
             if (!canSyncSocket()) { notify("Chỉ bộ phận kho mới được phép cấu hình và đồng bộ Socket.", true); return@setOnClickListener }
-            trackDialog(OutboundSyncSettings.show(requireContext(), ChronoVaultDatabase.getInstance(requireContext()), actor()) { model.refresh() })
+            trackDialog(
+                OutboundSyncSettings.show(
+                    context = requireContext(),
+                    database = ChronoVaultDatabase.getInstance(requireContext()),
+                    actor = actor(),
+                    module = WarehouseEventSyncManager.MODULE_TV3
+                ) { model.refresh() }
+            )
         }
         binding.tabOrders.setOnClickListener { selectTab(false) }
         binding.tabDealers.setOnClickListener { selectTab(true) }
@@ -118,7 +125,7 @@ class OutboundOrderFragment : Fragment() {
             binding.progressOutbound.visibility = if (busy) View.VISIBLE else View.GONE
             binding.btnRefreshOutbound.isEnabled = !busy
             binding.btnNewOutbound.isEnabled = !busy && canAddCurrent()
-            binding.btnCustomerReturn.isEnabled = !busy && canConfirm()
+            binding.btnCustomerReturn.isEnabled = !busy && canReceiveReturn()
             binding.btnOtherDispatch.isEnabled = !busy && canManageStock()
             dialogs.forEach { dialog -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = !busy && dialog.window?.decorView?.tag != "NO_SUBMIT" }
         }
@@ -151,14 +158,16 @@ class OutboundOrderFragment : Fragment() {
         }
     }
 
-    private fun actor() = OutboundActor(session.getFullName().orEmpty(), session.getRole().orEmpty())
-    private fun canOperate() = session.isLoggedIn() && session.getRole() in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "STORE_OWNER")
+    private fun actor() = OutboundActor(session.getFullName().orEmpty(), session.getRole().orEmpty(), session.getUsername().orEmpty())
+    private fun canOperate() = session.isLoggedIn() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canPickAndDispatchOutbound(session.getRole(), session.getUsername())
     private fun canConfirm() = canCollectFinance()
-    private fun canManageStock() = session.isLoggedIn() && session.getRole() in setOf("WAREHOUSE_MANAGER", "STORE_OWNER")
-    private fun canEditDealer() = session.isLoggedIn() && session.getRole() in setOf("OPERATIONS_STAFF", "ACCOUNTANT", "STORE_OWNER")
-    private fun canCreateDraft() = session.isLoggedIn() && session.getRole() in setOf("OPERATIONS_STAFF", "STORE_OWNER")
+    private fun canManageStock() = session.isLoggedIn() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canManageOutboundWarehouseControl(session.getRole())
+    private fun canReceiveReturn() = session.isLoggedIn() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canReceiveCustomerReturn(session.getRole())
+    private fun canCancelOrder() = session.isLoggedIn() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canCancelOutboundOrder(session.getRole(), session.getUsername())
+    private fun canEditDealer() = session.isLoggedIn() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canEditDealerProfile(session.getRole(), session.getUsername())
+    private fun canCreateDraft() = session.isLoggedIn() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canCreateOutboundDraft(session.getRole(), session.getUsername())
     private fun canAddCurrent() = if (showingUnits) canEditDealer() else canCreateDraft()
-    private fun canCollectFinance() = session.isLoggedIn() && session.getRole() in setOf("ACCOUNTANT", "STORE_OWNER")
+    private fun canCollectFinance() = session.isLoggedIn() && com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canApproveOutboundFinance(session.getRole())
     private fun canSyncSocket() = session.isLoggedIn() && session.getRole() in setOf("OPERATIONS_STAFF", "WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")
 
     private fun selectTab(units: Boolean) {
@@ -175,11 +184,9 @@ class OutboundOrderFragment : Fragment() {
     private fun renderList() {
         val ui = _binding ?: return
         val data = state ?: return
-        ui.tvSessionOutbound.text = getString(
-            R.string.code_outbound_session,
-            session.getFullName().orEmpty().ifBlank { getString(R.string.code_outbound_not_logged_in) },
-            roleLabel(session.getRole().orEmpty())
-        )
+        val roleTitle = com.example.chronovaultwms.core.auth.WorkflowRolePolicy.roleTitle(session.getRole(), session.getUsername())
+        val workflowHint = com.example.chronovaultwms.core.auth.WorkflowRolePolicy.outboundWorkflowHint(session.getRole(), session.getUsername())
+        ui.tvSessionOutbound.text = "${session.getFullName().orEmpty().ifBlank { getString(R.string.code_outbound_not_logged_in) }} · $roleTitle\n$workflowHint"
         val query = normalizeSearch(ui.etOutboundSearch.text.toString())
         val status = statusCodes.getOrNull(ui.spOutboundStatus.selectedItemPosition).orEmpty()
         val size = if (showingUnits) {
@@ -192,7 +199,7 @@ class OutboundOrderFragment : Fragment() {
         ui.tvEmptyOutbound.visibility = if (size == 0) View.VISIBLE else View.GONE
         ui.btnNewOutbound.visibility = if (canAddCurrent()) View.VISIBLE else View.GONE
         ui.btnNewOutbound.isEnabled = canAddCurrent() && model.busy.value != true
-        ui.btnCustomerReturn.visibility = if (canConfirm()) View.VISIBLE else View.GONE
+        ui.btnCustomerReturn.visibility = if (canReceiveReturn()) View.VISIBLE else View.GONE
         ui.btnOtherDispatch.visibility = if (canManageStock()) View.VISIBLE else View.GONE
         ui.btnSyncOutbound.visibility = if (canSyncSocket()) View.VISIBLE else View.GONE
         ui.btnOutboundBinLocks.visibility = if (canManageStock()) View.VISIBLE else View.GONE
@@ -460,10 +467,15 @@ class OutboundOrderFragment : Fragment() {
         if (order.status in setOf("RESERVED", "PACKING") && canConfirm())
             actions += "Đối soát giá gốc phiếu cũ" to { submit { id -> model.billingReview(id, order.orderCode) } }
         if (order.status in setOf("RESERVED", "PACKING") && canOperate()) actions += "Soạn hàng và quét Serial" to { submit { id -> model.openPicking(id, order, actor()) } }
-        if (order.status in setOf("DRAFT", "RESERVED", "PACKING") && canOperate()) actions += "Hủy lệnh / giải phóng giữ chỗ" to { cancel(order) }
+        if (order.status in setOf("DRAFT", "RESERVED", "PACKING") && canCancelOrder()) actions += "Hủy lệnh / giải phóng giữ chỗ" to { cancel(order) }
         val terms = state?.orderTerms?.get(order.orderCode) ?: OutboundTradeTerms()
         val goods = (order.totalAmount - terms.dealerFees()).coerceAtLeast(0.0)
-        val info = "${order.dealerName}\n${order.productName}\nSố lượng: ${order.convertedQuantity} chiếc\nTổng giá trị: ${money.format(order.totalAmount)} đ\nĐã cọc: ${money.format(order.depositAmount)} đ\nCọc bắt buộc: ${money.format(terms.requiredDeposit(goods))} đ · Net ${terms.netDays}\nĐóng gói: ${money.format(terms.packagingCost)} đ · Cước: ${money.format(terms.shippingCost)} đ\nBên chịu phí: ${if (terms.feePayer == "DEALER") "Đại lý" else "Kho tổng"}\nNợ phát sinh: ${money.format(order.remainingDebt)} đ\n${outboundOrderStatus(order.status)}\nNgười lập: ${order.createdBy.ifBlank { "Chưa ghi nhận" }}\nNgười duyệt: ${order.approvedBy.ifBlank { "Chưa duyệt" }}\nGhi chú: ${order.note.ifBlank { "Không có ghi chú" }}" + if (order.cancelReason.isNotBlank()) "\nLý do hủy: ${order.cancelReason}" else ""
+        val nextStepHint = when (order.status) {
+            "DRAFT" -> "Bước tiếp theo: Kế toán (@tu_accountant) kiểm tra cọc/hạn mức & bấm 'Duyệt và giữ chỗ'."
+            "RESERVED", "PACKING" -> "Bước tiếp theo: NV Xuất kho (@thao_outbound) soạn hàng, quét Serial & xác nhận xuất bến."
+            else -> "Trạng thái: ${outboundOrderStatus(order.status)}"
+        }
+        val info = "${order.dealerName}\n${order.productName}\nSố lượng: ${order.convertedQuantity} chiếc\nTổng giá trị: ${money.format(order.totalAmount)} đ\nĐã cọc: ${money.format(order.depositAmount)} đ\nCọc bắt buộc: ${money.format(terms.requiredDeposit(goods))} đ · Net ${terms.netDays}\nĐóng gói: ${money.format(terms.packagingCost)} đ · Cước: ${money.format(terms.shippingCost)} đ\nBên chịu phí: ${if (terms.feePayer == "DEALER") "Đại lý" else "Kho tổng"}\nNợ phát sinh: ${money.format(order.remainingDebt)} đ\n${outboundOrderStatus(order.status)}\n$nextStepHint\nNgười lập: ${order.createdBy.ifBlank { "Chưa ghi nhận" }}\nNgười duyệt: ${order.approvedBy.ifBlank { "Chưa duyệt" }}\nGhi chú: ${order.note.ifBlank { "Không có ghi chú" }}" + if (order.cancelReason.isNotBlank()) "\nLý do hủy: ${order.cancelReason}" else ""
         val canPick = order.status in setOf("RESERVED", "PACKING") && canOperate()
         val canApprove = order.status == "DRAFT" && canConfirm()
         val d = MaterialAlertDialogBuilder(requireContext()).setTitle(order.orderCode).setMessage(info)

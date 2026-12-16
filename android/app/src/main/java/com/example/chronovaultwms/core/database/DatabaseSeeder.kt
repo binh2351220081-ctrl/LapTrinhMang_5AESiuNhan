@@ -517,8 +517,12 @@ object DatabaseSeeder {
             actorName = "Phan Bá Hải Bình",
             role = "SYSTEM_ADMIN",
             action = "CẤU_HÌNH_RBAC",
-            details = "Kích hoạt ma trận phân quyền 5 Tác Nhân: Admin, Chủ Cửa Hàng, Thủ Kho, NV Kho, Kế Toán.",
-            ipAddress = "192.168.1.100 - Master Terminal"
+            details = "Kích hoạt ma trận phân quyền 5 Tác Nhân kèm khóa cứng Bất kiêm nhiệm vụ (SoD).",
+            ipAddress = "192.168.1.100 · Master Terminal",
+            severity = "SECURITY",
+            module = "TV1_ADMIN",
+            beforeValue = "RBAC=DEFAULT",
+            afterValue = "RBAC=5_ACTORS_SOD_LOCKED"
         ),
         AuditLogEntity(
             timestamp = "10/11/2026 10:20:05",
@@ -526,7 +530,9 @@ object DatabaseSeeder {
             role = "OPERATIONS_STAFF",
             action = "NHẬP_KHO_LÔ_HÀNG",
             details = "Xác nhận phiếu nhập khẩu PN-2026-01: 5 chiếc Rolex Submariner từ Rolex Geneva SA.",
-            ipAddress = "192.168.1.102 - Inbound Terminal"
+            ipAddress = "192.168.1.102 · Inbound Terminal",
+            severity = "INFO",
+            module = "TV2_INBOUND"
         ),
         AuditLogEntity(
             timestamp = "10/11/2026 11:05:48",
@@ -534,15 +540,39 @@ object DatabaseSeeder {
             role = "ACCOUNTANT",
             action = "PHÂN_BỔ_GIÁ_VỐN",
             details = "Hạch toán chi phí logistics và gán giá vốn đích danh cho Serial RLX-SUB-2026-002.",
-            ipAddress = "192.168.1.105 - Accounting Terminal"
+            ipAddress = "192.168.1.105 · Accounting Terminal",
+            severity = "INFO",
+            module = "TV5_DASHBOARD"
+        ),
+        AuditLogEntity(
+            timestamp = "10/11/2026 13:42:10",
+            actorName = "Võ Công Tâm",
+            role = "WAREHOUSE_MANAGER",
+            action = "CẢNH_BÁO_TỒN_THẤP",
+            details = "Mẫu Patek Philippe Nautilus 5711/1R (PP-57111R001) còn 2 chiếc — chạm ngưỡng cảnh báo tồn tối thiểu.",
+            ipAddress = "192.168.1.104 · Warehouse Terminal",
+            severity = "WARNING",
+            module = "TV4_INVENTORY"
         ),
         AuditLogEntity(
             timestamp = "10/11/2026 14:10:15",
             actorName = "Tô Đức Thảo",
             role = "OPERATIONS_STAFF",
             action = "LẬP_LỆNH_XUẤT_NHÁP",
-            details = "Lập nháp lệnh điều phối DS-2026-001 cho Chi nhánh Galle Watch: 2 chiếc Rolex Submariner, chờ Thủ kho duyệt.",
-            ipAddress = "192.168.1.103 - Outbound Terminal"
+            details = "Lập nháp lệnh điều phối DS-2026-001 cho Chi nhánh Galle Watch: 2 chiếc Rolex Submariner, chờ Kế toán duyệt tài chính.",
+            ipAddress = "192.168.1.103 · Outbound Terminal",
+            severity = "INFO",
+            module = "TV3_OUTBOUND"
+        ),
+        AuditLogEntity(
+            timestamp = "10/11/2026 15:05:33",
+            actorName = "Tô Đức Thảo",
+            role = "OPERATIONS_STAFF",
+            action = "CHẶN_TRÁI_QUYỀN_SOD",
+            details = "Hệ thống chặn yêu cầu tự duyệt hạn mức tín dụng đại lý của tài khoản @thao_outbound (thuộc quyền Kế toán/Chủ cửa hàng).",
+            ipAddress = "192.168.1.103 · Outbound Terminal",
+            severity = "SECURITY",
+            module = "TV1_ADMIN"
         )
     )
 

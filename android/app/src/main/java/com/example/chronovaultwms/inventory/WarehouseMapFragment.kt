@@ -28,13 +28,11 @@ class WarehouseMapFragment : Fragment(R.layout.fragment_warehouse_map) {
         val tabLayout = view.findViewById<TabLayout>(R.id.tabInventoryHub)
 
         val role = session.getRole().orEmpty()
-        tvSession.text = getString(
-            R.string.code_inventory_session,
-            session.getFullName() ?: "Võ Công Tâm",
-            role.ifBlank { "WAREHOUSE_MANAGER" }
-        )
+        val roleTitle = com.example.chronovaultwms.core.auth.WorkflowRolePolicy.roleTitle(role, session.getUsername())
+        val hint = com.example.chronovaultwms.core.auth.WorkflowRolePolicy.inventoryWorkflowHint(role)
+        tvSession.text = "${session.getFullName() ?: "Võ Công Tâm"} · $roleTitle\n$hint"
 
-        val canLeadAudit = role in setOf("WAREHOUSE_MANAGER", "STORE_OWNER", "SYSTEM_ADMIN")
+        val canLeadAudit = com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canManageWarehouseInventory(role)
         btnAudit.visibility = if (canLeadAudit) View.VISIBLE else View.GONE
         btnAudit.setOnClickListener {
             if (!canLeadAudit) return@setOnClickListener

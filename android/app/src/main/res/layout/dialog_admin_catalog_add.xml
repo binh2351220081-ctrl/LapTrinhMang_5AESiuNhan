@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="18dp">
+
+    <TextView
+        android:id="@+id/tvCatalogDialogTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:text="Thêm mục Danh mục nền"
+        android:textColor="@color/primary"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/etCatalogCode"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_search_input"
+        android:hint="Mã viết tắt (vd: TAG, VCH, BOX12)"
+        android:inputType="textCapCharacters"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:textSize="13sp" />
+
+    <EditText
+        android:id="@+id/etCatalogName"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_search_input"
+        android:hint="Tên hiển thị (vd: TAG Heuer)"
+        android:inputType="text"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:textSize="13sp" />
+
+    <EditText
+        android:id="@+id/etCatalogExtra"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="@drawable/bg_search_input"
+        android:hint="Ghi chú / Xuất xứ / Quy đổi (vd: Thụy Sĩ)"
+        android:inputType="text"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:textSize="13sp" />
+</LinearLayout>

@@ -11,9 +11,9 @@ import java.util.Locale
 class InboundRepository(private val db: ChronoVaultDatabase) {
     private val dao get() = db.inboundDao()
     private fun now() = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-    private fun requireWarehouseOperator(role: String) {
-        require(role in setOf("STORE_OWNER", "WAREHOUSE_MANAGER", "OPERATIONS_STAFF")) {
-            "Tài khoản này không có quyền tác nghiệp nhập kho."
+    private fun requireWarehouseOperator(role: String, username: String = "") {
+        require(com.example.chronovaultwms.core.auth.WorkflowRolePolicy.canOperateInbound(role, username)) {
+            "Chỉ Nhân viên nhập kho mới được phép lập hồ sơ NCC, PO, phiếu nhập nháp và quét Serial nhập."
         }
     }
 
@@ -22,8 +22,8 @@ class InboundRepository(private val db: ChronoVaultDatabase) {
     suspend fun receipts() = dao.getReceipts()
     suspend fun scans(receiptCode: String) = dao.getScans(receiptCode)
 
-    suspend fun addSupplier(supplier: InboundSupplierEntity, actor: String, role: String) = db.withTransaction {
-        requireWarehouseOperator(role)
+    suspend fun addSupplier(supplier: InboundSupplierEntity, actor: String, role: String, username: String = "") = db.withTransaction {
+        requireWarehouseOperator(role, username)
         require(supplier.supplierCode.isNotBlank() && supplier.legalName.isNotBlank() && supplier.taxCode.isNotBlank()) { "Mã, tên pháp nhân và mã số thuế là bắt buộc" }
         require(dao.getSupplier(supplier.supplierCode.trim()) == null) { "Mã nhà cung cấp đã tồn tại" }
         require(dao.getSupplierByTaxCode(supplier.taxCode.trim()) == null) { "Mã số thuế đã tồn tại" }
@@ -31,8 +31,8 @@ class InboundRepository(private val db: ChronoVaultDatabase) {
         db.auditLogDao().insertLog(AuditLogEntity(timestamp=now(), actorName=actor, role=role, action="TẠO NHÀ CUNG CẤP", details="${supplier.supplierCode} - ${supplier.legalName}"))
     }
 
-    suspend fun createPurchaseOrder(order: InboundPurchaseOrderEntity, actor: String, role: String) = db.withTransaction {
-        requireWarehouseOperator(role)
+    suspend fun createPurchaseOrder(order: InboundPurchaseOrderEntity, actor: String, role: String, username: String = "") = db.withTransaction {
+        requireWarehouseOperator(role, username)
         require(order.purchaseOrderCode.isNotBlank() && order.expectedPieces > 0 && order.conversionRate > 0) { "Mã PO và số lượng quy đổi phải hợp lệ" }
         require(order.expectedPieces == order.boxes * order.conversionRate + order.loosePieces) { "Số lượng PO không khớp quy đổi thùng/chiếc" }
         require(order.boxes >= 0 && order.loosePieces >= 0) { "Số lượng không được âm" }
@@ -43,8 +43,8 @@ class InboundRepository(private val db: ChronoVaultDatabase) {
         db.auditLogDao().insertLog(AuditLogEntity(timestamp=now(), actorName=actor, role=role, action="LẬP ĐƠN MUA HÀNG", details="${order.purchaseOrderCode} · ${order.supplierName} · ${order.productCode} · ${order.expectedPieces} chiếc"))
     }
 
-    suspend fun createReceipt(receipt: InboundReceiptEntity, actor: String, role: String) = db.withTransaction {
-        requireWarehouseOperator(role)
+    suspend fun createReceipt(receipt: InboundReceiptEntity, actor: String, role: String, username: String = "") = db.withTransaction {
+        requireWarehouseOperator(role, username)
         require(receipt.expectedPieces > 0 && receipt.boxes >= 0 && receipt.loosePieces >= 0 && receipt.conversionRate > 0) { "Số lượng hoặc hệ số quy đổi không hợp lệ" }
         require(receipt.expectedPieces == receipt.boxes * receipt.conversionRate + receipt.loosePieces) { "Tổng chiếc phải bằng số thùng × hệ số + số chiếc lẻ" }
         require(receipt.invoiceNumber.isNotBlank() && receipt.warehouseLocation.isNotBlank()) { "Cần nhập số hóa đơn và vị trí lưu kho" }
@@ -60,8 +60,8 @@ class InboundRepository(private val db: ChronoVaultDatabase) {
         db.auditLogDao().insertLog(AuditLogEntity(timestamp=now(), actorName=actor, role=role, action="TẠO PHIẾU NHẬP NHÁP", details="${receipt.receiptCode} · ${receipt.expectedPieces} chiếc · hóa đơn ${receipt.invoiceNumber}"))
     }
 
-    suspend fun addSerial(receiptCode: String, serialNumber: String, actor: String, role: String) = db.withTransaction {
-        requireWarehouseOperator(role)
+    suspend fun addSerial(receiptCode: String, serialNumber: String, actor: String, role: String, username: String = "") = db.withTransaction {
+        requireWarehouseOperator(role, username)
         val receipt = dao.getReceipt(receiptCode) ?: error("Không tìm thấy phiếu nhập")
         require(receipt.status == "DRAFT") { "Phiếu đã duyệt, không thể quét thêm" }
         require(dao.scanCount(receiptCode) < receipt.expectedPieces) { "Đã đủ số serial theo chứng từ" }
@@ -82,11 +82,22 @@ class InboundRepository(private val db: ChronoVaultDatabase) {
         val timestamp = now()
         dao.decreasePayable(supplierCode, amount)
         dao.insertPayment(InboundSupplierPaymentEntity("PAY-${System.currentTimeMillis()}", supplierCode, amount, method, reference, timestamp, actor))
-        db.auditLogDao().insertLog(AuditLogEntity(timestamp=timestamp, actorName=actor, role=role, action="THANH TOÁN NHÀ CUNG CẤP", details="${supplier.legalName} · ${"%.2f".format(Locale.US, amount)} · $method · $reference"))
+        db.auditLogDao().insertLog(
+            AuditLogEntity(
+                timestamp = timestamp,
+                actorName = actor,
+                role = role,
+                action = "THANH TOÁN NHÀ CUNG CẤP",
+                details = "${supplier.legalName} · ${"%.2f".format(Locale.US, amount)} · $method · $reference",
+                ipAddress = com.example.chronovaultwms.core.security.DeviceNetworkUtils.getTerminalSignature(),
+                severity = "INFO",
+                module = "TV5_DASHBOARD"
+            )
+        )
     }
 
-    suspend fun returnDefective(supplier: InboundSupplierEntity, serialNumber: String, creditAmount: Double, reference: String, actor: String, role: String) = db.withTransaction {
-        requireWarehouseOperator(role)
+    suspend fun returnDefective(supplier: InboundSupplierEntity, serialNumber: String, creditAmount: Double, reference: String, actor: String, role: String, username: String = "") = db.withTransaction {
+        requireWarehouseOperator(role, username)
         require(creditAmount >= 0.0) { "Khoản giảm trừ không được âm" }
         require(reference.isNotBlank()) { "Cần số credit note hoặc biên bản trả hàng" }
         val serial = db.serialDao().getSerialByNumber(serialNumber.trim()) ?: error("Không tìm thấy serial")
@@ -129,8 +140,8 @@ class InboundRepository(private val db: ChronoVaultDatabase) {
         cost
     }
 
-    suspend fun deleteDraft(receiptCode: String, actor: String, role: String) = db.withTransaction {
-        requireWarehouseOperator(role)
+    suspend fun deleteDraft(receiptCode: String, actor: String, role: String, username: String = "") = db.withTransaction {
+        requireWarehouseOperator(role, username)
         val receipt = dao.getReceipt(receiptCode) ?: error("Không tìm thấy phiếu")
         require(receipt.status == "DRAFT") { "Chỉ xóa được phiếu nháp" }
         dao.deleteDraft(receiptCode)

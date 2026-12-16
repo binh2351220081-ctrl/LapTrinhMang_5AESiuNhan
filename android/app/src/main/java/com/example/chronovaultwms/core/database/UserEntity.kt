@@ -11,12 +11,18 @@ import androidx.room.PrimaryKey
 data class UserEntity(
     @PrimaryKey
     val userId: String,          // Mã người dùng (VD: USR-001)
-    val username: String,        // Tên đăng nhập (VD: binh_director)
-    val password: String,        // Mật khẩu (VD: admin123)
+    val username: String,        // Tên đăng nhập (VD: binh_admin)
+    val password: String,        // Mật khẩu (băm SHA-256 + salt)
     val fullName: String,        // Họ và tên (VD: Phan Bá Hải Bình)
-    val role: String,            // DIRECTOR, WAREHOUSE_MANAGER, INBOUND_STAFF, OUTBOUND_STAFF, INVENTORY_AUDITOR
-    val department: String,      // Phòng ban (VD: Ban Giám Đốc, Kho Vận, Kế Toán...)
+    val role: String,            // SYSTEM_ADMIN, STORE_OWNER, WAREHOUSE_MANAGER, OPERATIONS_STAFF, ACCOUNTANT
+    val department: String,      // Phòng ban
     val email: String,           // Email liên hệ
-    val status: String = "ACTIVE"// Trạng thái: ACTIVE (Đang hoạt động), LOCKED (Khóa)
+    val status: String = "ACTIVE",       // ACTIVE (Hoạt động), LOCKED (Đã khóa)
+    val mustChangePassword: Boolean = false,
+    val failedLoginAttempts: Int = 0,
+    val lockedUntilMillis: Long = 0L,
+    val lastLoginAt: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = ""
 )
 

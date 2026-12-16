@@ -56,7 +56,12 @@ object WarehouseEventSyncManager {
     @Volatile private var activeFlushJob: Job? = null
     @Volatile private var cachedSecurePrefs: SharedPreferences? = null
     @Volatile private var keepAliveJob: Job? = null
+    @Volatile private var sessionRevokedListener: ((String) -> Unit)? = null
     private val keepAliveLock = Any()
+
+    fun setSessionRevokedListener(listener: ((String) -> Unit)?) {
+        sessionRevokedListener = listener
+    }
 
     private fun getSecurePrefsOrNull(context: Context): SharedPreferences? {
         cachedSecurePrefs?.let { return it }
@@ -120,21 +125,30 @@ object WarehouseEventSyncManager {
             startKeepAliveSession(
                 context = appContext,
                 actorName = session.getFullName().orEmpty().ifBlank { session.getUsername().orEmpty() },
-                role = session.getRole().orEmpty()
+                role = session.getRole().orEmpty(),
+                username = session.getUsername().orEmpty(),
+                sessionId = session.getSessionId().orEmpty()
             )
         }
     }
 
     /**
      * Duy trì 1 phiên TCP Socket trực tuyến (Persistent Keep-Alive) trong suốt phiên đăng nhập
-     * để màn hình Server hiển thị trực tiếp Client đang kết nối (`Client đang kết nối: 1`).
-     * Tự gửi heartbeat CVLT mỗi 15 giây (dưới ngưỡng timeout 30s của Server) và đóng sạch khi đăng xuất.
+     * để màn hình Server hiển thị trực tiếp Client đang kết nối (`Client đang kết nối: 1`)
+     * và lắng nghe tín hiệu Thu hồi phiên / Khóa tài khoản từ xa do Quản trị hệ thống gửi xuống.
      */
-    fun startKeepAliveSession(context: Context, actorName: String = "", role: String = "") {
+    fun startKeepAliveSession(
+        context: Context,
+        actorName: String = "",
+        role: String = "",
+        username: String = "",
+        sessionId: String = ""
+    ) {
         val appContext = context.applicationContext
         val config = loadConfig(appContext) ?: return
         val endpoint = runCatching { ChronoVaultSocketClient.parseEndpoint(config.host, config.port) }.getOrNull() ?: return
         val token = runCatching { ChronoVaultSocketClient.normalizeToken(config.token) }.getOrNull() ?: return
+        val deviceInfo = com.example.chronovaultwms.core.security.DeviceNetworkUtils.getDeviceLabel()
 
         synchronized(keepAliveLock) {
             keepAliveJob?.cancel()
@@ -147,11 +161,23 @@ object WarehouseEventSyncManager {
                             token = token,
                             actorName = actorName,
                             role = role,
-                            initial = !introduced
+                            initial = !introduced,
+                            username = username,
+                            sessionId = sessionId,
+                            deviceInfo = deviceInfo
                         )
                         if (!beat.success) {
                             logger.warning("Phiên giữ kết nối TCP Socket bị Server từ chối: ${beat.message}")
                             ChronoVaultSocketClient.closePersistentConnection()
+                            break
+                        }
+                        val revoked = beat.data?.get("sessionRevoked")?.asBoolean == true
+                        if (revoked) {
+                            val reason = beat.data?.get("revokeReason")?.asString
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "Phiên làm việc của bạn đã bị Quản trị hệ thống thu hồi."
+                            ChronoVaultSocketClient.closePersistentConnection()
+                            sessionRevokedListener?.invoke(reason)
                             break
                         }
                         introduced = true
@@ -230,7 +256,8 @@ object WarehouseEventSyncManager {
         actorName: String,
         errorMessage: String,
         severity: String = "WARN",
-        extras: Map<String, Any?> = emptyMap()
+        extras: Map<String, Any?> = emptyMap(),
+        persistAuditLog: Boolean = true
     ) {
         val merged = LinkedHashMap<String, Any?>()
         merged.putAll(extras)
@@ -245,6 +272,39 @@ object WarehouseEventSyncManager {
             summary = errorMessage.trim().ifBlank { "Lỗi thao tác nghiệp vụ trên Client" },
             extras = merged
         )
+
+        if (persistAuditLog) {
+            val appContext = context.applicationContext
+            val upperType = eventType.uppercase()
+            val auditSeverity = if (
+                severity.equals("ERROR", ignoreCase = true) ||
+                severity.equals("SECURITY", ignoreCase = true) ||
+                upperType.contains("DENIED") ||
+                upperType.contains("LOCK") ||
+                upperType.contains("LOGIN") ||
+                upperType.contains("AUTH") ||
+                upperType.contains("RBAC")
+            ) "SECURITY" else "WARNING"
+            val session = runCatching { SessionManager(appContext) }.getOrNull()
+            val resolvedRole = session?.getRole().orEmpty().ifBlank { "CLIENT" }
+            val ts = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+            syncScope.launch {
+                runCatching {
+                    ChronoVaultDatabase.getInstance(appContext).auditLogDao().insertLog(
+                        com.example.chronovaultwms.core.database.AuditLogEntity(
+                            timestamp = ts,
+                            actorName = actorName.ifBlank { "Khách chưa đăng nhập" },
+                            role = resolvedRole,
+                            action = eventType.uppercase(),
+                            details = errorMessage.trim().ifBlank { "Cảnh báo thao tác nghiệp vụ" },
+                            ipAddress = com.example.chronovaultwms.core.security.DeviceNetworkUtils.getTerminalSignature(),
+                            severity = auditSeverity,
+                            module = module
+                        )
+                    )
+                }
+            }
+        }
     }
 
     /** Đẩy ngay các sự kiện đang chờ trong Room (outbound_sync_events) qua TCP Socket (gộp an toàn không mất wakeup). */
